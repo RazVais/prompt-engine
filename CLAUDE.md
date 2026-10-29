@@ -5,8 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 A single-page web tool ("Prompt Engine" / RV-DATA) that generates Anthropic-style
-authoring artifacts — `SKILL.md` files, agent system prompts (standard + extended
-Chain-of-Thought), and `CLAUDE.md` files — from a short natural-language description.
+authoring artifacts — `SKILL.md` files (plus an optional OpenAI `agents/openai.yaml`
+companion), agent system prompts (standard + extended Chain-of-Thought), and
+`CLAUDE.md` files — from a short natural-language description.
 The UI is in Hebrew (RTL). Generation runs through one of four LLM providers —
 Google Gemini, Anthropic Claude, OpenAI, or xAI Grok — proxied by a thin Express
 server so the API keys never reach the browser. Each provider is enabled only
@@ -63,11 +64,24 @@ Frontend + thin proxy, one round trip per generation:
    the `TRANSLATIONS[lang]['tpl.sys.*']` templates (these prompt templates are
    the core IP of the project), calls `generateInto()` (streams via
    `sendGenerateRequestStream`, falls back once to `sendGenerateRequest`), then
-   runs a cheap post-validation. The SKILL.md check (`name:` + `description:`) is
-   a hard requirement and throws on failure; the CLAUDE.md check (`mcp` / `build`
-   / `skill`) is advisory (`console.warn`, output still shown).
+   runs a cheap post-validation. The SKILL.md check (`hasSkillFrontmatter`: a
+   leading `---` YAML block containing `name:` and `description:`, after
+   `stripOuterCodeFence` removes any wrapping ``` fence the model added) is a hard
+   requirement and throws on failure; the CLAUDE.md check (`mcp` / `build` /
+   `skill`) is advisory (`console.warn`, output still shown).
+   - **SKILL.md / OpenAI companion**: `generateSkill()` targets the open Agent
+     Skills standard (agentskills.io) — the format Anthropic published and that
+     OpenAI's Codex CLI / ChatGPT also consume unmodified, so the `tpl.sys.skill`
+     template is written against that shared spec (not Claude-specific
+     invented structure). When `#skillOpenaiToggle` is checked, a second
+     generation pass (`tpl.sys.skillOpenai`, fed the already-generated SKILL.md)
+     produces OpenAI's own `agents/openai.yaml` companion (ChatGPT UI metadata,
+     `allow_implicit_invocation` policy, tool/MCP dependencies) into the sibling
+     `#promptOutputOpenai` panel. Companion generation failure is non-fatal to
+     the main SKILL.md result; its text rides along on the history entry as
+     `companion` and is restored/re-shown alongside the SKILL.md entry.
    - **i18n** (`TRANSLATIONS = { he, en }`, `t(key, vars)`, `applyLang(lang)`):
-     ~66 keys, static markup tagged with `data-i18n` / `-html` / `-placeholder` /
+     ~70 keys, static markup tagged with `data-i18n` / `-html` / `-placeholder` /
      `-title` / `-aria-label`, dynamic strings via `t()`. `#langToggle` flips
      language + `<html dir>` and persists to `localStorage.promptEngineLang`
      (default `he`). Only the templates' output-language sentence differs by lang.
