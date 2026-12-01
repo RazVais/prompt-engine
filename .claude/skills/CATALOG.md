@@ -7,7 +7,8 @@ opened in this repo. To use them in every session on your machine, run
 
 | Skill | Last updated | Summary | Provider(s) | Source |
 |-------|--------------|---------|-------------|--------|
-| _(none yet — first refresh run will populate this)_ | | | | |
+| tune-agent-prompts-claude-fable-5-2 | 2026-12-01 | Fix early stopping, silent turns, over-delegation, caution build-up, and reports on Fable 5.2 agents | Anthropic | https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2 |
+| preserve-thinking-prefix-claude-fable | 2026-12-01 | Migrate to Fable/Mythos 5.2 without thinking-prefix 400s; computer-use, advisor, fast-mode changes | Anthropic | https://platform.claude.com/docs/en/models/fable-5-2/migration-guide |
 
 ## Run log
 
