@@ -118,6 +118,13 @@ Frontend + thin proxy, one round trip per generation:
      carries a "be concise" length target (SKILL.md ~60-150 lines, system prompt
      ~300-600 words, CoT ~500-900 words, CLAUDE.md <~100 lines). Output tokens
      are most of the cost, so keep these when editing templates.
+   - **No reasoning transcripts**: `tpl.sys.standard` / `tpl.sys.advanced` tell
+     the model NOT to make generated prompts ask for written-out chain of
+     thought or `<thinking>` tags (the "CoT" prompt uses an `<approach>` section
+     and asks for a short method/assumptions/checks summary instead). Prompts
+     that demand the model reveal its reasoning get flagged by Claude's
+     `reasoning_extraction` safeguard when pasted into claude.ai, and current
+     models reason natively anyway.
    - **Download buttons** (`downloadPanel` / `downloadText`): file named by
      `currentPromptKind` — `SKILL.md`, `system-prompt.md`, `system-prompt-cot.md`,
      `CLAUDE.md`.
