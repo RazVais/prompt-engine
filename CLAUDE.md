@@ -35,16 +35,27 @@ Frontend + thin proxy, one round trip per generation:
    - Serves the `public/` directory as static content — only `public/` is
      exposed, never the repo root. `GET /` redirects to `/prompt_eng.html`.
    - `GET /api/providers` → `{ defaultProvider, providers[] }` listing all four
-     providers, their model lists / defaults, temperature and maxTokens ranges,
-     and an `available` flag (true when that provider's key is set).
+     providers, their model lists / defaults, `cheapModel` (used for Refine),
+     temperature and maxTokens ranges, and an `available` flag (true when that
+     provider's key is set).
    - `POST /api/generate`
      `{ provider?, model?, temperature?, maxTokens?, prompt, systemInstruction }`
      → `{ text, usage? }` where `usage` is `{ inputTokens, outputTokens,
      estCostUsd }` (`estCostUsd` from the approximate `PRICING` table, `null`
      when the model isn't priced). Dispatches through the `PROVIDERS` registry
      (default `gemini`), clamps `temperature` / `maxTokens` to the provider's
-     range (Anthropic gets no `temperature` param at all), retries with a fixed
-     5-attempt exponential backoff, and returns 400 / 429 / 502.
+     range (Anthropic and OpenAI get no `temperature` param at all), retries with
+     a fixed 5-attempt exponential backoff, and returns 400 / 429 / 502.
+   - **Thinking / reasoning cost control**: current models on all four providers
+     think by default, billed as output and counted against the max-tokens cap.
+     `anthropicEffort` / `geminiThinkingLevel` / `openAiReasoningEffort` /
+     `grokReasoningEffort` ask for low effort (`output_config.effort`,
+     `thinkingConfig.thinkingLevel`, `reasoning_effort`) — only on model ids
+     known to accept it, since older models 400 on these params (e.g.
+     `claude-haiku-4-5` rejects `effort`). Extend the regexes when adding models.
+     Usage extraction folds hidden tokens into `outputTokens` (Gemini
+     `thoughtsTokenCount`; xAI reasoning tokens via `total_tokens`) so cost
+     estimates include them. OpenAI/Grok send `max_completion_tokens`.
    - `POST /api/generate/stream` — same request/validation, returns SSE:
      `data: {"delta":"…"}` per chunk then `data: {"done":true,"usage":{…}}`, or
      `data: {"error":"…","status":…}`. Retries only before the first byte;
@@ -63,7 +74,8 @@ Frontend + thin proxy, one round trip per generation:
    `generateSystemPrompt`, `generateClaudeMd`) builds a `systemInstruction` from
    the `TRANSLATIONS[lang]['tpl.sys.*']` templates (these prompt templates are
    the core IP of the project), calls `generateInto()` (streams via
-   `sendGenerateRequestStream`, falls back once to `sendGenerateRequest`), then
+   `sendGenerateRequestStream`, falls back once to `sendGenerateRequest` — only
+   if no text had arrived yet, so a mid-stream failure isn't billed twice), then
    runs a cheap post-validation. The SKILL.md check (`hasSkillFrontmatter`: a
    leading `---` YAML block containing `name:` and `description:`, after
    `stripOuterCodeFence` removes any wrapping ``` fence the model added) is a hard
@@ -90,8 +102,9 @@ Frontend + thin proxy, one round trip per generation:
      `<datalist>`, temperature slider, max-tokens field. `getGenerationSettings()`
      merges these into every generate request; persisted in
      `localStorage.promptEngineSettings`. Temperature control hides when the
-     provider reports `temperature: null` (Anthropic). Fetch failure → panel
-     disables, requests use server defaults.
+     provider reports `temperature: null` (Anthropic, OpenAI). Fetch failure → panel
+     disables, requests use server defaults. `#cheapRefineToggle` (default on,
+     saved as `cheapRefine`) makes Refine use the provider's `cheapModel`.
    - **Streaming**: `generateInto(payload, outputDiv)` shows the panel, calls
      `showOutput` on each delta, returns `{ text, usage }`.
    - **Usage line** (`renderUsage`): muted token count + `~$cost` (or "עלות לא
@@ -99,6 +112,12 @@ Frontend + thin proxy, one round trip per generation:
    - **Refine** (`refinePanel`): the `.refine-bar` under each panel re-sends the
      current `<pre>` text + an edit instruction with a generic "edit this
      document" system prompt; result replaces the panel and is saved to history.
+     Runs on the provider's `cheapModel` when `#cheapRefineToggle` is on
+     (`getCheapRefineModel`).
+   - **Output length**: each `tpl.sys.*` template (except the YAML companion)
+     carries a "be concise" length target (SKILL.md ~60-150 lines, system prompt
+     ~300-600 words, CoT ~500-900 words, CLAUDE.md <~100 lines). Output tokens
+     are most of the cost, so keep these when editing templates.
    - **Download buttons** (`downloadPanel` / `downloadText`): file named by
      `currentPromptKind` — `SKILL.md`, `system-prompt.md`, `system-prompt-cot.md`,
      `CLAUDE.md`.
@@ -121,7 +140,7 @@ Environment (via `.env`, git-ignored):
 | `ANTHROPIC_API_KEY`    | server only | none — enables the Anthropic Claude provider         |
 | `OPENAI_API_KEY`       | server only | none — enables the OpenAI provider                   |
 | `XAI_API_KEY`          | server only | none — enables the xAI Grok provider                 |
-| `GEMINI_MODEL`         | server only | `gemini-2.5-flash` — overrides Gemini's default model |
+| `GEMINI_MODEL`         | server only | `gemini-3.5-flash-lite` — overrides Gemini's default model |
 | `PORT`                 | server      | `3000`                                              |
 | `RATE_LIMIT_MAX`       | server only | `20` (requests per window)                          |
 | `RATE_LIMIT_WINDOW_MS` | server only | `60000` (window length in ms)                       |

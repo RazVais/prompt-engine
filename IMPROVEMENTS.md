@@ -43,13 +43,13 @@ Prioritized. #1–#3 and #9 are the recommended first batch.
   tokens. Wire an `AbortController` to `req.on('close')` in
   `/api/generate/stream`, and give every provider `fetch` a hard timeout so a
   hung provider doesn't tie up a slot through the whole 5-retry cycle.
-- [ ] **2. Per-model capability flags.** Anthropic's "no `temperature`" is a
-  hardcoded special case. Make it a general `capabilities` field per model:
-  OpenAI reasoning models (`o*`, `gpt-5*`) also reject `temperature` and need
-  `max_completion_tokens` instead of `max_tokens` — the current code 400s on
-  them. Same mechanism lets the "חשיבה מעמיקה (CoT)" button turn on native
-  extended thinking for Claude / Gemini `thinkingConfig` instead of only
-  changing prompt wording.
+- [ ] **2. Per-model capability flags.** _(partly done 2026-12-10)_ OpenAI/Grok
+  now send `max_completion_tokens`, OpenAI and Anthropic send no `temperature`,
+  and per-model regex helpers in `server.js` request low thinking effort only on
+  models that accept it. Still per-provider/regex rather than a general
+  `capabilities` field per model — e.g. a user-typed `gpt-4.1` loses its
+  temperature control. The same mechanism could let the "חשיבה מעמיקה (CoT)"
+  button raise thinking effort instead of only changing prompt wording.
 - [ ] **3. Auto-populate model dropdowns from each provider's list-models API**
   at server start (Gemini, OpenAI, Anthropic `/v1/models`, xAI). Ends dropdown
   staleness; keep the free-text model field as the escape hatch.

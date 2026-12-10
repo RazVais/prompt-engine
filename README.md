@@ -72,8 +72,10 @@ across reloads.
 1. In **הגדרות יצירה** (Generation settings) at the top, pick the provider, model,
    temperature, and max tokens. Only providers with a configured key are
    selectable; the model box accepts any model ID (not just the suggestions).
-   The temperature control is hidden for Anthropic (current Claude models don't
-   take one). Your choices are remembered in the browser.
+   The temperature control is hidden for Anthropic and OpenAI (their current
+   models don't take one). **Use a cheaper model for Rewrite** (on by default)
+   runs Refine on the provider's cheap model. Your choices are remembered in the
+   browser.
 2. Type a description of your task in the main box (e.g. "build a weekly triathlon
    training plan from heart-rate data in Excel files").
 3. Click one of the generator buttons — SKILL.md, standard agent prompt, or

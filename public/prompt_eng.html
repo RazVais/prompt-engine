@@ -130,6 +130,11 @@ tailwind.config = {
                 <input type="number" id="maxTokensInput" class="ai-input rounded-xl p-2.5 w-full text-sm">
             </div>
         </div>
+        <label class="flex items-center gap-2 mt-4 text-xs text-slate-400 cursor-pointer select-none">
+            <input type="checkbox" id="cheapRefineToggle" checked class="accent-brand-primary w-3.5 h-3.5">
+            <span data-i18n="settings.cheapRefine">השתמש במודל זול יותר לשכתוב (↻)</span>
+            <span id="cheapRefineModel" class="font-mono text-brand-primary"></span>
+        </label>
         <p id="settingsNote" class="hidden text-xs text-amber-400 mt-3"></p>
     </section>
 
@@ -275,8 +280,8 @@ tailwind.config = {
 </section>
 
 <script>
-    const MAX_PROMPT_LENGTH = 3200;
-    const MAX_CLAUDE_LENGTH = 1400;
+    const MAX_PROMPT_LENGTH = 5000;
+    const MAX_CLAUDE_LENGTH = 5000;
     const HISTORY_KEY = 'promptEngineHistory';
     const SETTINGS_KEY = 'promptEngineSettings';
     const LANG_KEY = 'promptEngineLang';
@@ -297,6 +302,7 @@ tailwind.config = {
             'settings.temperature': 'טמפרטורה',
             'settings.maxTokens': 'אורך מקסימלי (טוקנים)',
             'settings.noApiKey': ' — אין מפתח API',
+            'settings.cheapRefine': 'השתמש במודל זול יותר לשכתוב (↻)',
             'settings.note.fetchFail': 'לא ניתן לטעון הגדרות ספק — היצירה תשתמש בברירות המחדל של השרת.',
             'settings.note.noProviders': 'לא נמצאו ספקים זמינים — היצירה תשתמש בברירות המחדל של השרת.',
             'arch.title': 'הארכיטקטורה החדשה: MCP ו-Skills',
@@ -354,11 +360,11 @@ tailwind.config = {
             'error.skillValidation': 'יצירת קובץ SKILL.md נכשלה באימות. פשט את המשימה ונסה שוב.',
             'alert.copied': 'התוכן הועתק בהצלחה!',
             'alert.copyFail': 'לא ניתן להעתיק ללוח. נסה שוב.',
-            'tpl.sys.skill': "You are an expert at authoring Agent Skills in the open SKILL.md standard (agentskills.io) — originally developed by Anthropic for Claude and now also adopted by OpenAI's Codex CLI and ChatGPT, so the same file works unmodified across both ecosystems.\nThe user will describe a task or workflow. Generate ONE valid SKILL.md file.\n\nThe file MUST begin with a line containing exactly ---, then the YAML frontmatter, then a closing line containing exactly ---, then the Markdown body.\n\nRequired YAML frontmatter fields:\n- name: 1-64 chars, lowercase letters/numbers/hyphens only (a slug), no leading/trailing or double hyphens, must match the skill's folder name.\n- description: 1-1024 chars, non-empty. Must state BOTH what the skill does AND when to use it, with concrete trigger keywords.\n\nOptional frontmatter (include ONLY when relevant to this task):\n- license\n- compatibility (max 500 chars; only if the skill needs a specific environment: a particular product, system packages, network access)\n- metadata (a free-form string-to-string map, e.g. author/version)\n- allowed-tools (a space-separated list of pre-approved tools)\n\nBody (Markdown, no format restrictions, keep under ~500 lines):\n- A short overview of what the skill does\n- Step-by-step instructions written in IMPERATIVE style (\"Do X\", \"Check Y\")\n- Input/output examples\n- Common edge cases\n- If the skill needs supporting files, reference them under scripts/, references/, or assets/ subfolders with relative links instead of inlining everything (progressive disclosure) — do not invent files you are not also describing\n\nOutput ONLY the markdown content of SKILL.md, ready to save as-is — no commentary, no code fences.\nWrite all human-readable prose in Hebrew; keep every YAML key, structural token, file path, and command in English.",
+            'tpl.sys.skill': "You are an expert at authoring Agent Skills in the open SKILL.md standard (agentskills.io) — originally developed by Anthropic for Claude and now also adopted by OpenAI's Codex CLI and ChatGPT, so the same file works unmodified across both ecosystems.\nThe user will describe a task or workflow. Generate ONE valid SKILL.md file.\n\nThe file MUST begin with a line containing exactly ---, then the YAML frontmatter, then a closing line containing exactly ---, then the Markdown body.\n\nRequired YAML frontmatter fields:\n- name: 1-64 chars, lowercase letters/numbers/hyphens only (a slug), no leading/trailing or double hyphens, must match the skill's folder name.\n- description: 1-1024 chars, non-empty. Must state BOTH what the skill does AND when to use it, with concrete trigger keywords.\n\nOptional frontmatter (include ONLY when relevant to this task):\n- license\n- compatibility (max 500 chars; only if the skill needs a specific environment: a particular product, system packages, network access)\n- metadata (a free-form string-to-string map, e.g. author/version)\n- allowed-tools (a space-separated list of pre-approved tools)\n\nBody (Markdown, no format restrictions; the spec allows up to ~500 lines, but aim for roughly 60-150 lines — every line is loaded into the agent's context each time the skill runs):\n- A short overview of what the skill does\n- Step-by-step instructions written in IMPERATIVE style (\"Do X\", \"Check Y\")\n- One or two short input/output examples\n- Common edge cases\n- If the skill needs supporting files, reference them under scripts/, references/, or assets/ subfolders with relative links instead of inlining everything (progressive disclosure) — do not invent files you are not also describing\n\nBe concise: state each rule once, skip generic advice the agent already follows, and add no filler.\nOutput ONLY the markdown content of SKILL.md, ready to save as-is — no commentary, no code fences.\nWrite all human-readable prose in Hebrew; keep every YAML key, structural token, file path, and command in English.",
             'tpl.sys.skillOpenai': "You are an expert at authoring the OpenAI companion file for an existing Agent Skill (agents/openai.yaml), used by OpenAI's Codex CLI and the ChatGPT desktop app to layer platform-specific behavior on top of the open SKILL.md standard.\nThe user will paste the SKILL.md content. Based on it, generate ONE valid agents/openai.yaml with:\n- interface: display_name (short), short_description (for the ChatGPT UI), icon_small and icon_large (relative placeholder paths such as ./assets/icon-small.svg), brand_color (a hex color in quotes), and default_prompt (a prompt the user could tap to invoke the skill).\n- policy: allow_implicit_invocation — true, unless the task is sensitive/destructive enough that it should only run on explicit $skill-name invocation; then false.\n- dependencies: tools — a list of the MCP servers or external tools this skill needs, each entry with type, value, description, transport, and url (placeholders are fine); omit the whole dependencies block if no external tools are needed.\nUse exactly these snake_case key names — no other keys.\n\nOutput ONLY valid YAML for agents/openai.yaml — no commentary, no code fences. Keep every YAML key in English; write human-readable string values (display name, description, default prompt) in Hebrew.",
-            'tpl.sys.standard': "You are an expert Prompt Engineer for Anthropic models. Create a robust System Prompt using Anthropic's XML tag methodology. Include tags like <role>, <context>, <objective>, <tools_and_mcp>, <rules>, and <response_format>. Ensure the prompt clearly instructs the model to use <thinking> before acting. Write all human-readable prose inside the prompt in Hebrew, but keep every XML tag and structural token in English.",
-            'tpl.sys.advanced': "You are an expert Prompt Engineer for Anthropic models. Create an advanced, high-performance system prompt designed for complex reasoning. You must enforce a rigorous multi-step Chain of Thought reasoning style. Use XML tags including: <role>, <context>, <thinking>, <error_handling>, <validation_checklists>, <response_format>. Instruct the model to think step-by-step and show its work in Hebrew, but keep structural variables in English.",
-            'tpl.sys.claudemd': "You are an expert in Claude Code environment configuration. Create a CLAUDE.md file based on the user's tech stack and rules. CRITICAL: include a section recommending specific MCP servers, a section referencing loading custom skills, standard Build/Lint/Test commands, and coding conventions. Write all human-readable prose and descriptions in Hebrew; keep every command, file path, identifier, and structural token in English."
+            'tpl.sys.standard': "You are an expert Prompt Engineer for Anthropic models. Create a robust System Prompt using Anthropic's XML tag methodology. Include tags like <role>, <context>, <objective>, <tools_and_mcp>, <rules>, and <response_format>. Ensure the prompt clearly instructs the model to use <thinking> before acting. Be concise: aim for roughly 300-600 words, state each rule once, and add no filler or generic advice. Write all human-readable prose inside the prompt in Hebrew, but keep every XML tag and structural token in English.",
+            'tpl.sys.advanced': "You are an expert Prompt Engineer for Anthropic models. Create an advanced, high-performance system prompt designed for complex reasoning. You must enforce a rigorous multi-step Chain of Thought reasoning style. Use XML tags including: <role>, <context>, <thinking>, <error_handling>, <validation_checklists>, <response_format>. Be concise: aim for roughly 500-900 words, state each rule once, and add no filler or generic advice. Instruct the model to think step-by-step and show its work in Hebrew, but keep structural variables in English.",
+            'tpl.sys.claudemd': "You are an expert in Claude Code environment configuration. Create a CLAUDE.md file based on the user's tech stack and rules. CRITICAL: include a section recommending specific MCP servers, a section referencing loading custom skills, standard Build/Lint/Test commands, and coding conventions. Be concise: aim for under ~100 lines of short bullet points — Claude reads this file in every session, so cut anything it could infer from the code. Write all human-readable prose and descriptions in Hebrew; keep every command, file path, identifier, and structural token in English."
         },
         en: {
             'lang.toggleAria': 'Switch language to Hebrew',
@@ -369,6 +375,7 @@ tailwind.config = {
             'settings.temperature': 'Temperature',
             'settings.maxTokens': 'Max length (tokens)',
             'settings.noApiKey': ' — no API key',
+            'settings.cheapRefine': 'Use a cheaper model for Rewrite (↻)',
             'settings.note.fetchFail': 'Could not load provider settings — generation will use the server defaults.',
             'settings.note.noProviders': 'No providers available — generation will use the server defaults.',
             'arch.title': 'The new architecture: MCP and Skills',
@@ -426,11 +433,11 @@ tailwind.config = {
             'error.skillValidation': 'Generated SKILL.md failed validation. Please simplify the task and try again.',
             'alert.copied': 'Copied to clipboard!',
             'alert.copyFail': 'Unable to copy to clipboard. Please try again.',
-            'tpl.sys.skill': "You are an expert at authoring Agent Skills in the open SKILL.md standard (agentskills.io) — originally developed by Anthropic for Claude and now also adopted by OpenAI's Codex CLI and ChatGPT, so the same file works unmodified across both ecosystems.\nThe user will describe a task or workflow. Generate ONE valid SKILL.md file.\n\nThe file MUST begin with a line containing exactly ---, then the YAML frontmatter, then a closing line containing exactly ---, then the Markdown body.\n\nRequired YAML frontmatter fields:\n- name: 1-64 chars, lowercase letters/numbers/hyphens only (a slug), no leading/trailing or double hyphens, must match the skill's folder name.\n- description: 1-1024 chars, non-empty. Must state BOTH what the skill does AND when to use it, with concrete trigger keywords.\n\nOptional frontmatter (include ONLY when relevant to this task):\n- license\n- compatibility (max 500 chars; only if the skill needs a specific environment: a particular product, system packages, network access)\n- metadata (a free-form string-to-string map, e.g. author/version)\n- allowed-tools (a space-separated list of pre-approved tools)\n\nBody (Markdown, no format restrictions, keep under ~500 lines):\n- A short overview of what the skill does\n- Step-by-step instructions written in IMPERATIVE style (\"Do X\", \"Check Y\")\n- Input/output examples\n- Common edge cases\n- If the skill needs supporting files, reference them under scripts/, references/, or assets/ subfolders with relative links instead of inlining everything (progressive disclosure) — do not invent files you are not also describing\n\nOutput ONLY the markdown content of SKILL.md, ready to save as-is — no commentary, no code fences.\nWrite all human-readable prose in English.",
+            'tpl.sys.skill': "You are an expert at authoring Agent Skills in the open SKILL.md standard (agentskills.io) — originally developed by Anthropic for Claude and now also adopted by OpenAI's Codex CLI and ChatGPT, so the same file works unmodified across both ecosystems.\nThe user will describe a task or workflow. Generate ONE valid SKILL.md file.\n\nThe file MUST begin with a line containing exactly ---, then the YAML frontmatter, then a closing line containing exactly ---, then the Markdown body.\n\nRequired YAML frontmatter fields:\n- name: 1-64 chars, lowercase letters/numbers/hyphens only (a slug), no leading/trailing or double hyphens, must match the skill's folder name.\n- description: 1-1024 chars, non-empty. Must state BOTH what the skill does AND when to use it, with concrete trigger keywords.\n\nOptional frontmatter (include ONLY when relevant to this task):\n- license\n- compatibility (max 500 chars; only if the skill needs a specific environment: a particular product, system packages, network access)\n- metadata (a free-form string-to-string map, e.g. author/version)\n- allowed-tools (a space-separated list of pre-approved tools)\n\nBody (Markdown, no format restrictions; the spec allows up to ~500 lines, but aim for roughly 60-150 lines — every line is loaded into the agent's context each time the skill runs):\n- A short overview of what the skill does\n- Step-by-step instructions written in IMPERATIVE style (\"Do X\", \"Check Y\")\n- One or two short input/output examples\n- Common edge cases\n- If the skill needs supporting files, reference them under scripts/, references/, or assets/ subfolders with relative links instead of inlining everything (progressive disclosure) — do not invent files you are not also describing\n\nBe concise: state each rule once, skip generic advice the agent already follows, and add no filler.\nOutput ONLY the markdown content of SKILL.md, ready to save as-is — no commentary, no code fences.\nWrite all human-readable prose in English.",
             'tpl.sys.skillOpenai': "You are an expert at authoring the OpenAI companion file for an existing Agent Skill (agents/openai.yaml), used by OpenAI's Codex CLI and the ChatGPT desktop app to layer platform-specific behavior on top of the open SKILL.md standard.\nThe user will paste the SKILL.md content. Based on it, generate ONE valid agents/openai.yaml with:\n- interface: display_name (short), short_description (for the ChatGPT UI), icon_small and icon_large (relative placeholder paths such as ./assets/icon-small.svg), brand_color (a hex color in quotes), and default_prompt (a prompt the user could tap to invoke the skill).\n- policy: allow_implicit_invocation — true, unless the task is sensitive/destructive enough that it should only run on explicit $skill-name invocation; then false.\n- dependencies: tools — a list of the MCP servers or external tools this skill needs, each entry with type, value, description, transport, and url (placeholders are fine); omit the whole dependencies block if no external tools are needed.\nUse exactly these snake_case key names — no other keys.\n\nOutput ONLY valid YAML for agents/openai.yaml — no commentary, no code fences. Keep every YAML key in English; write human-readable string values (display name, description, default prompt) in English.",
-            'tpl.sys.standard': "You are an expert Prompt Engineer for Anthropic models. Create a robust System Prompt using Anthropic's XML tag methodology. Include tags like <role>, <context>, <objective>, <tools_and_mcp>, <rules>, and <response_format>. Ensure the prompt clearly instructs the model to use <thinking> before acting. Write all human-readable prose inside the prompt in English, and keep every XML tag and structural token in English.",
-            'tpl.sys.advanced': "You are an expert Prompt Engineer for Anthropic models. Create an advanced, high-performance system prompt designed for complex reasoning. You must enforce a rigorous multi-step Chain of Thought reasoning style. Use XML tags including: <role>, <context>, <thinking>, <error_handling>, <validation_checklists>, <response_format>. Instruct the model to think step-by-step and show its work in English, and keep structural variables in English.",
-            'tpl.sys.claudemd': "You are an expert in Claude Code environment configuration. Create a CLAUDE.md file based on the user's tech stack and rules. CRITICAL: include a section recommending specific MCP servers, a section referencing loading custom skills, standard Build/Lint/Test commands, and coding conventions. Write all human-readable prose and descriptions in English."
+            'tpl.sys.standard': "You are an expert Prompt Engineer for Anthropic models. Create a robust System Prompt using Anthropic's XML tag methodology. Include tags like <role>, <context>, <objective>, <tools_and_mcp>, <rules>, and <response_format>. Ensure the prompt clearly instructs the model to use <thinking> before acting. Be concise: aim for roughly 300-600 words, state each rule once, and add no filler or generic advice. Write all human-readable prose inside the prompt in English, and keep every XML tag and structural token in English.",
+            'tpl.sys.advanced': "You are an expert Prompt Engineer for Anthropic models. Create an advanced, high-performance system prompt designed for complex reasoning. You must enforce a rigorous multi-step Chain of Thought reasoning style. Use XML tags including: <role>, <context>, <thinking>, <error_handling>, <validation_checklists>, <response_format>. Be concise: aim for roughly 500-900 words, state each rule once, and add no filler or generic advice. Instruct the model to think step-by-step and show its work in English, and keep structural variables in English.",
+            'tpl.sys.claudemd': "You are an expert in Claude Code environment configuration. Create a CLAUDE.md file based on the user's tech stack and rules. CRITICAL: include a section recommending specific MCP servers, a section referencing loading custom skills, standard Build/Lint/Test commands, and coding conventions. Be concise: aim for under ~100 lines of short bullet points — Claude reads this file in every session, so cut anything it could infer from the code. Write all human-readable prose and descriptions in English."
         }
     };
 
@@ -559,7 +566,18 @@ tailwind.config = {
             const t = parseFloat(document.getElementById('tempRange').value);
             if (Number.isFinite(t)) data.temperature = t;
         }
+        data.cheapRefine = document.getElementById('cheapRefineToggle').checked;
         try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    // The provider's cheaper model for Refine, or null when the setting is off,
+    // settings are unavailable, or the provider advertises none.
+    function getCheapRefineModel() {
+        if (!settingsAvailable || !providersData) return null;
+        if (!document.getElementById('cheapRefineToggle').checked) return null;
+        const id = document.getElementById('providerSelect').value;
+        const p = (providersData.providers || []).find(x => x.id === id);
+        return (p && p.cheapModel) || null;
     }
 
     function getGenerationSettings() {
@@ -596,6 +614,7 @@ tailwind.config = {
 
         document.getElementById('modelInput').value =
             (savedForThis && savedForThis.model) || p.defaultModel || '';
+        document.getElementById('cheapRefineModel').textContent = p.cheapModel ? '(' + p.cheapModel + ')' : '';
 
         const tempControl = document.getElementById('tempControl');
         if (p.temperature == null) {
@@ -676,6 +695,8 @@ tailwind.config = {
 
         sel.value = chosen.id;
         settingsAvailable = true;
+        // Default on: only an explicit saved `false` turns it off.
+        document.getElementById('cheapRefineToggle').checked = !(saved && saved.cheapRefine === false);
         applyProvider(chosen);
         saveSettings();
 
@@ -685,6 +706,7 @@ tailwind.config = {
         });
         document.getElementById('modelInput').addEventListener('input', saveSettings);
         document.getElementById('maxTokensInput').addEventListener('input', saveSettings);
+        document.getElementById('cheapRefineToggle').addEventListener('change', saveSettings);
         document.getElementById('tempRange').addEventListener('input', () => {
             document.getElementById('tempReadout').textContent = document.getElementById('tempRange').value;
             saveSettings();
@@ -1061,7 +1083,12 @@ tailwind.config = {
         await runRequest(btn, outputDiv, async () => {
             const systemInstruction = `You are editing an existing document. Apply ONLY the change the user requests and return the COMPLETE updated document with no commentary, no code fences, and no preamble. Preserve everything else exactly — structure, formatting, language.`;
             const prompt = currentDoc + `\n\n---\n` + t('refine.promptPrefix') + instruction;
-            const { text: result, usage } = await generateInto({ ...getGenerationSettings(), prompt, systemInstruction }, outputDiv);
+            // An edit pass re-sends and re-emits the whole document, so it can
+            // run on the provider's cheaper model (settings toggle, default on).
+            const settings = getGenerationSettings();
+            const cheapModel = getCheapRefineModel();
+            if (cheapModel) settings.model = cheapModel;
+            const { text: result, usage } = await generateInto({ ...settings, prompt, systemInstruction }, outputDiv);
             showOutput(outputDiv, result, false);
             renderUsage(outputDiv, usage);
             saveToHistory(kind, baseLabel + t('refine.rewrittenSuffix'), '↻ ' + instruction, result, usage);
@@ -1147,16 +1174,22 @@ tailwind.config = {
         return { text: fullText, usage };
     }
 
-    // Streams into outputDiv's <pre> as text arrives; on any streaming failure
-    // falls back once to the non-stream endpoint. Returns { text, usage }.
+    // Streams into outputDiv's <pre> as text arrives. If streaming fails before
+    // any text arrives, falls back once to the non-stream endpoint. A failure
+    // after text has arrived is re-thrown instead: the partial answer was
+    // already billed, and a fallback would pay for the whole document again.
+    // Returns { text, usage }.
     async function generateInto(payload, outputDiv) {
         outputDiv.classList.remove('hidden');
         renderUsage(outputDiv, null);
+        let receivedText = false;
         try {
             return await sendGenerateRequestStream(payload, (soFar) => {
+                receivedText = true;
                 showOutput(outputDiv, soFar, false);
             });
         } catch (streamErr) {
+            if (receivedText) throw streamErr;
             console.warn('Streaming failed, falling back to /api/generate:', streamErr);
             const { text, usage } = await sendGenerateRequest(payload);
             return { text, usage };

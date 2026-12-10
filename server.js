@@ -35,14 +35,87 @@ function isConfigured(id) {
   return Boolean(keyFor(id));
 }
 
+// Chat-completions usage -> {inputTokens, outputTokens} (or null). Output is
+// derived from total_tokens when present so hidden reasoning tokens are
+// counted either way: OpenAI folds them into completion_tokens, while xAI
+// reports them separately (completion_tokens_details.reasoning_tokens) and
+// only includes them in total_tokens.
+function openAiUsage(u) {
+  if (!u) return null;
+  const out = {};
+  if (typeof u.prompt_tokens === 'number') out.inputTokens = u.prompt_tokens;
+  if (typeof u.completion_tokens === 'number') out.outputTokens = u.completion_tokens;
+  if (
+    typeof u.total_tokens === 'number' &&
+    typeof u.prompt_tokens === 'number' &&
+    u.total_tokens - u.prompt_tokens > (out.outputTokens || 0)
+  ) {
+    out.outputTokens = u.total_tokens - u.prompt_tokens;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// Gemini usageMetadata -> {inputTokens, outputTokens} (or null). Thinking
+// tokens (thoughtsTokenCount) bill at the output rate but are reported apart
+// from candidatesTokenCount, so fold them in.
+function geminiUsage(u) {
+  if (!u) return null;
+  const out = {};
+  if (typeof u.promptTokenCount === 'number') out.inputTokens = u.promptTokenCount;
+  if (typeof u.candidatesTokenCount === 'number' || typeof u.thoughtsTokenCount === 'number') {
+    out.outputTokens = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// Current models on every provider "think" by default, and those hidden
+// tokens bill as output and count against the max-tokens cap. Document
+// generation doesn't need deep reasoning, so each provider asks for its lowest
+// useful effort — but only on models known to accept the setting (older
+// models reject it with a 400). Each helper returns undefined when the model
+// should be left at its default.
+function anthropicEffort(model) {
+  // Claude 5.x family accepts output_config.effort; claude-haiku-4-5 rejects it.
+  return /^claude-[a-z]+-5(-|$)/.test(model) ? 'low' : undefined;
+}
+
+function geminiThinkingLevel(model) {
+  // Flash-Lite models already default to minimal thinking; these default
+  // higher (3.8 Flash: medium, Gemini 4: high) and accept 'low'.
+  return model === 'gemini-3.8-flash' || /^gemini-4-/.test(model) ? 'low' : undefined;
+}
+
+function openAiReasoningEffort(model) {
+  // GPT-6 models accept 'low' (Astra and Sol reject 'none').
+  return /^gpt-6/.test(model) ? 'low' : undefined;
+}
+
+function grokReasoningEffort(model) {
+  // grok-4.3/4.5/4.6/4.7 accept 'low'; the 4.20 models are left alone.
+  return /^grok-4\.(3|5|6|7)$/.test(model) ? 'low' : undefined;
+}
+
 // An OpenAI-compatible chat-completions provider (OpenAI itself and xAI Grok).
-function openAiCompatible({ id, label, url, models, defaultModel, maxTokens }) {
+// `temperature` is the advertised range, or null when the models reject it.
+// `reasoningEffort(model)` returns a reasoning_effort value or undefined.
+function openAiCompatible({
+  id,
+  label,
+  url,
+  models,
+  defaultModel,
+  cheapModel,
+  maxTokens,
+  temperature,
+  reasoningEffort
+}) {
   return {
     label,
     envKey: PROVIDER_ENV[id],
     models,
     defaultModel,
-    temperature: { min: 0, max: 2, default: 0, step: 0.1 },
+    cheapModel,
+    temperature,
     maxTokens,
     buildRequest({ model, system, prompt, temperature, maxTokens: max }) {
       const body = {
@@ -51,11 +124,14 @@ function openAiCompatible({ id, label, url, models, defaultModel, maxTokens }) {
           { role: 'system', content: system },
           { role: 'user', content: prompt }
         ],
-        max_tokens: max
+        // max_tokens is deprecated on both OpenAI and xAI.
+        max_completion_tokens: max
       };
       if (typeof temperature === 'number') {
         body.temperature = temperature;
       }
+      const effort = reasoningEffort && reasoningEffort(model);
+      if (effort) body.reasoning_effort = effort;
       return {
         url,
         headers: {
@@ -72,12 +148,7 @@ function openAiCompatible({ id, label, url, models, defaultModel, maxTokens }) {
     },
     // Non-stream response JSON -> {inputTokens, outputTokens} (or null).
     extractUsage(json) {
-      const u = json && json.usage;
-      if (!u) return null;
-      const out = {};
-      if (typeof u.prompt_tokens === 'number') out.inputTokens = u.prompt_tokens;
-      if (typeof u.completion_tokens === 'number') out.outputTokens = u.completion_tokens;
-      return Object.keys(out).length ? out : null;
+      return openAiUsage(json && json.usage);
     },
     buildStreamRequest(opts) {
       const base = this.buildRequest(opts);
@@ -99,12 +170,7 @@ function openAiCompatible({ id, label, url, models, defaultModel, maxTokens }) {
     },
     // Final usage-only chunk -> {inputTokens, outputTokens} (or null).
     extractStreamUsage(json) {
-      const u = json && json.usage;
-      if (!u) return null;
-      const out = {};
-      if (typeof u.prompt_tokens === 'number') out.inputTokens = u.prompt_tokens;
-      if (typeof u.completion_tokens === 'number') out.outputTokens = u.completion_tokens;
-      return Object.keys(out).length ? out : null;
+      return openAiUsage(json && json.usage);
     }
   };
 }
@@ -113,12 +179,21 @@ const PROVIDERS = {
   gemini: {
     label: 'Google Gemini',
     envKey: PROVIDER_ENV.gemini,
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    models: [
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-4-hydrogen',
+      'gemini-4-carbon',
+      'gemini-2.5-flash-lite'
+    ],
     get defaultModel() {
-      return process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+      return process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     },
+    // Used for Refine ("Rewrite") when the cheaper-rewrite setting is on.
+    cheapModel: 'gemini-2.5-flash-lite',
     temperature: { min: 0, max: 2, default: 0, step: 0.1 },
-    maxTokens: { min: 256, max: 8192, default: 8192 },
+    // The cap covers thinking tokens too, so the default leaves headroom.
+    maxTokens: { min: 256, max: 65536, default: 16384 },
     buildRequest({ model, system, prompt, temperature, maxTokens }) {
       const generationConfig = {
         maxOutputTokens: maxTokens,
@@ -128,6 +203,8 @@ const PROVIDERS = {
       if (typeof temperature === 'number') {
         generationConfig.temperature = temperature;
       }
+      const thinkingLevel = geminiThinkingLevel(model);
+      if (thinkingLevel) generationConfig.thinkingConfig = { thinkingLevel };
       return {
         url: `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${keyFor('gemini')}`,
         headers: { 'Content-Type': 'application/json' },
@@ -149,12 +226,7 @@ const PROVIDERS = {
         : undefined;
     },
     extractUsage(json) {
-      const u = json && json.usageMetadata;
-      if (!u) return null;
-      const out = {};
-      if (typeof u.promptTokenCount === 'number') out.inputTokens = u.promptTokenCount;
-      if (typeof u.candidatesTokenCount === 'number') out.outputTokens = u.candidatesTokenCount;
-      return Object.keys(out).length ? out : null;
+      return geminiUsage(json && json.usageMetadata);
     },
     buildStreamRequest(opts) {
       const base = this.buildRequest(opts);
@@ -175,25 +247,30 @@ const PROVIDERS = {
       return part && typeof part.text === 'string' ? part.text : null;
     },
     extractStreamUsage(json) {
-      const u = json && json.usageMetadata;
-      if (!u) return null;
-      const out = {};
-      if (typeof u.promptTokenCount === 'number') out.inputTokens = u.promptTokenCount;
-      if (typeof u.candidatesTokenCount === 'number') out.outputTokens = u.candidatesTokenCount;
-      return Object.keys(out).length ? out : null;
+      return geminiUsage(json && json.usageMetadata);
     }
   },
 
   anthropic: {
     label: 'Anthropic Claude',
     envKey: PROVIDER_ENV.anthropic,
-    models: ['claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5', 'claude-fable-5-1'],
-    defaultModel: 'claude-sonnet-5',
+    models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-fable-5-2'],
+    defaultModel: 'claude-sonnet-5-5',
+    cheapModel: 'claude-haiku-5-5',
     // Current Claude models reject a `temperature` param, so this provider
     // never accepts one. Always advertised as null in /api/providers.
     temperature: null,
-    maxTokens: { min: 256, max: 64000, default: 8192 },
+    // max_tokens covers thinking + response text, so the default leaves headroom.
+    maxTokens: { min: 256, max: 128000, default: 16384 },
     buildRequest({ model, system, prompt, maxTokens }) {
+      const body = {
+        model,
+        max_tokens: maxTokens,
+        system,
+        messages: [{ role: 'user', content: prompt }]
+      };
+      const effort = anthropicEffort(model);
+      if (effort) body.output_config = { effort };
       return {
         url: 'https://api.anthropic.com/v1/messages',
         headers: {
@@ -201,12 +278,7 @@ const PROVIDERS = {
           'x-api-key': keyFor('anthropic'),
           'anthropic-version': '2023-06-01'
         },
-        body: {
-          model,
-          max_tokens: maxTokens,
-          system,
-          messages: [{ role: 'user', content: prompt }]
-        }
+        body
       };
     },
     extractText(json) {
@@ -272,18 +344,28 @@ const PROVIDERS = {
     id: 'openai',
     label: 'OpenAI',
     url: 'https://api.openai.com/v1/chat/completions',
-    models: ['gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini'],
-    defaultModel: 'gpt-4.1',
-    maxTokens: { min: 256, max: 16384, default: 8192 }
+    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra'],
+    defaultModel: 'gpt-6.2-sol',
+    cheapModel: 'gpt-6-luna',
+    // OpenAI's migration guide says to omit temperature for GPT-6 models.
+    temperature: null,
+    // max_completion_tokens covers reasoning + visible output.
+    maxTokens: { min: 256, max: 128000, default: 16384 },
+    reasoningEffort: openAiReasoningEffort
   }),
 
   grok: openAiCompatible({
     id: 'grok',
     label: 'xAI Grok',
     url: 'https://api.x.ai/v1/chat/completions',
-    models: ['grok-4', 'grok-3', 'grok-3-mini'],
-    defaultModel: 'grok-4',
-    maxTokens: { min: 256, max: 16384, default: 8192 }
+    models: ['grok-4.7', 'grok-4.3', 'grok-4.20-0309-non-reasoning'],
+    defaultModel: 'grok-4.7',
+    cheapModel: 'grok-4.20-0309-non-reasoning',
+    // xAI samples anything above 1 at 1, so advertise 0-1.
+    temperature: { min: 0, max: 1, default: 0, step: 0.1 },
+    // On xAI, max_completion_tokens caps visible output only.
+    maxTokens: { min: 256, max: 128000, default: 16384 },
+    reasoningEffort: grokReasoningEffort
   })
 };
 
@@ -295,21 +377,44 @@ const PROVIDERS = {
 // prefix of the requested model, so dated snapshots such as
 // "gpt-4.1-mini-2025-04-14" or "claude-sonnet-5-20991231" still resolve.
 // These numbers drift — treat every estimate as a rough figure, not a bill.
+// Last reconciled with the official pricing pages on 2026-12-10. Output prices
+// include thinking/reasoning tokens, which every provider bills as output.
 const PRICING = {
+  'gemini-3.5-flash-lite': { input: 0.30, output: 2.50 },
+  // Introductory rate; Google doubles it to $1.50 / $7.50 on 2027-01-01.
+  'gemini-3.8-flash': { input: 0.75, output: 3.75 },
+  'gemini-3.1-flash-lite': { input: 0.25, output: 1.50 },
+  'gemini-2.5-flash-lite': { input: 0.10, output: 0.40 },
+  'gemini-4-hydrogen': { input: 1.50, output: 7.50 },
+  'gemini-4-neon': { input: 3.00, output: 15.00 },
+  'gemini-4-carbon': { input: 4.00, output: 20.00 },
+  // Shut down 2026-12-01; Google now serves it as gemini-3.5-flash-lite.
   'gemini-2.5-flash': { input: 0.30, output: 2.50 },
-  'gemini-2.5-pro': { input: 1.25, output: 10.00 },
-  'gemini-2.0-flash': { input: 0.10, output: 0.40 },
-  'claude-opus-5': { input: 5, output: 25 },
-  'claude-sonnet-5': { input: 3, output: 15 },
-  'claude-haiku-4-5': { input: 1, output: 5 },
+  'claude-fable-5-2': { input: 8, output: 40 },
+  'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-sonnet-5-5': { input: 2, output: 10 },
+  // Prompts up to 100k tokens; longer prompts bill at $0.50 / $2.50.
+  'claude-haiku-5-5': { input: 0.10, output: 0.50 },
   'claude-fable-5-1': { input: 10, output: 50 },
+  'claude-fable-5': { input: 10, output: 50 },
+  'claude-opus-5': { input: 5, output: 25 },
+  'claude-sonnet-5': { input: 2, output: 10 },
+  'claude-haiku-4-5': { input: 1, output: 5 },
+  'gpt-6.2-astra': { input: 8, output: 40 },
+  'gpt-6.2-sol': { input: 2, output: 10 },
+  'gpt-6.1-terra': { input: 1, output: 5 },
+  'gpt-6-luna': { input: 0.10, output: 0.50 },
+  // gpt-4.1 / gpt-4o dated snapshots shut down 2027-01-14.
   'gpt-4.1': { input: 2, output: 8 },
   'gpt-4.1-mini': { input: 0.40, output: 1.60 },
   'gpt-4o': { input: 2.50, output: 10 },
   'gpt-4o-mini': { input: 0.15, output: 0.60 },
-  'grok-4': { input: 3, output: 15 },
-  'grok-3': { input: 3, output: 15 },
-  'grok-3-mini': { input: 0.30, output: 0.50 }
+  'grok-4.7': { input: 2, output: 6 },
+  'grok-4.6': { input: 2, output: 6 },
+  'grok-4.5': { input: 2, output: 6 },
+  'grok-4.3': { input: 1.25, output: 2.50 },
+  // Covers the grok-4.20-0309-* and grok-4.20-multi-agent-* variants.
+  'grok-4.20': { input: 1.25, output: 2.50 }
 };
 
 // Resolve a model id to its { input, output } price: exact match first, then the
@@ -569,6 +674,7 @@ app.get('/api/providers', (req, res) => {
         available: isConfigured(id),
         models: p.models,
         defaultModel: p.defaultModel,
+        cheapModel: p.cheapModel || null,
         temperature: p.temperature,
         maxTokens: p.maxTokens
       };
