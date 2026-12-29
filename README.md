@@ -121,6 +121,6 @@ review. Nothing lands until you merge.
 
 ## Notes
 
-- The server retries failed upstream provider calls up to 5 times with exponential backoff.
+- The server retries failed upstream provider calls up to 5 times with exponential backoff, within `UPSTREAM_TIMEOUT_MS` (default 2 minutes). Quota and other 4xx errors are not retried.
 - Only `public/` is served. Put browser-facing files there; keep secrets and
   scratch files in the repo root, which is not exposed.

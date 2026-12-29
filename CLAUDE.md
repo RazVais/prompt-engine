@@ -45,7 +45,11 @@ Frontend + thin proxy, one round trip per generation:
      when the model isn't priced). Dispatches through the `PROVIDERS` registry
      (default `gemini`), clamps `temperature` / `maxTokens` to the provider's
      range (Anthropic and OpenAI get no `temperature` param at all), retries with
-     a fixed 5-attempt exponential backoff, and returns 400 / 429 / 502.
+     `withRetries` (up to 5 attempts, exponential backoff, all within one
+     `UPSTREAM_TIMEOUT_MS` budget), and returns 400 / 429 / 502. Provider 4xx
+     errors (quota, bad key, unknown model) and timeouts are not retried. Failures
+     carry a `code` (`quota` / `overloaded` / `timeout` / `upstream`) that the
+     client maps to an `error.code.*` string, else it shows the raw message.
    - **Thinking / reasoning cost control**: current models on all four providers
      think by default, billed as output and counted against the max-tokens cap.
      `anthropicEffort` / `geminiThinkingLevel` / `openAiReasoningEffort` /
@@ -165,6 +169,7 @@ Environment (via `.env`, git-ignored):
 | `PORT`                 | server      | `3000`                                              |
 | `RATE_LIMIT_MAX`       | server only | `20` (requests per window)                          |
 | `RATE_LIMIT_WINDOW_MS` | server only | `60000` (window length in ms)                       |
+| `UPSTREAM_TIMEOUT_MS`  | server only | `120000` (wait for a provider to start answering)   |
 
 At least one provider key must be set or every `/api/generate` call fails (the
 server logs a startup warning listing unconfigured providers, and a louder one

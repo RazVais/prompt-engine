@@ -509,6 +509,9 @@ const RATE_LIMIT_MAX = parseInt(process.env.RATE_LIMIT_MAX, 10) || 20;
 const RATE_LIMIT_WINDOW_MS = parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 60000;
 const rateBuckets = new Map();
 
+// How long to wait for a provider to start answering, across all retries.
+const UPSTREAM_TIMEOUT_MS = parseInt(process.env.UPSTREAM_TIMEOUT_MS, 10) || 120000;
+
 function rateLimit(req, res, next) {
   const now = Date.now();
   const key = req.ip;
@@ -551,8 +554,8 @@ function resolveMaxTokens(provider, raw) {
 const TOKEN_CAP_STOP_REASONS = new Set(['MAX_TOKENS', 'max_tokens', 'length']);
 
 // Error for a response that contained no text. When the provider reported a
-// stop reason the generation finished (and was billed), so `code` is set and
-// callers must not retry it. Without one the response was malformed or cut
+// stop reason the generation finished (and was billed), so it is marked not
+// retryable. Without one the response was malformed or cut
 // off, and a retry is worthwhile.
 function noTextError(provider, stopReason) {
   if (!stopReason) return new Error(`${provider.label} returned an invalid response format.`);
@@ -563,22 +566,87 @@ function noTextError(provider, stopReason) {
       : `${provider.label} returned no text (stop reason: ${stopReason}).`
   );
   error.code = capped ? 'max_tokens' : 'no_text';
+  error.retryable = false;
   return error;
+}
+
+// Error for a non-2xx provider reply. `code` lets the client pick a translated
+// message; `retryable` is false when the same request would just fail again
+// (quota, bad key, unknown model, rejected parameter).
+function upstreamError(provider, status, detail) {
+  const error = new Error(
+    `${provider.label} returned ${status}: ${JSON.stringify(detail).slice(0, 500)}`
+  );
+  if (status === 429) error.code = 'quota';
+  else if (status === 503 || status === 529) error.code = 'overloaded';
+  else error.code = 'upstream';
+  error.retryable = status >= 500 || status === 408;
+  return error;
+}
+
+// POST to a provider, giving up if it hasn't started to answer in timeoutMs.
+// The timer stops once headers arrive, so a long generation isn't cut off.
+async function fetchUpstream(provider, url, headers, body, timeoutMs = UPSTREAM_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+    const timeout = new Error(`${provider.label} did not respond in time.`);
+    timeout.code = 'timeout';
+    timeout.retryable = false;
+    throw timeout;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Run `call(timeoutMs)` with up to 5 attempts and exponential backoff, all
+// within one UPSTREAM_TIMEOUT_MS budget. Throws the last error, always with a
+// `code`. `canRetry()` returning false (text already streamed) stops retries.
+async function withRetries(provider, call, canRetry = () => true) {
+  const deadline = Date.now() + UPSTREAM_TIMEOUT_MS;
+  let delay = 1000;
+  let previous = null;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await call(Math.max(deadline - Date.now(), 1));
+    } catch (caught) {
+      // Running out of time while retrying: the earlier failure says more.
+      const error = caught.code === 'timeout' && previous ? previous : caught;
+      const retry =
+        caught.retryable !== false &&
+        canRetry() &&
+        attempt < 5 &&
+        Date.now() + delay < deadline;
+      if (!retry) {
+        console.error(`${provider.label} generation failed (attempt ${attempt}):`, error.message);
+        if (!error.code) error.code = 'upstream';
+        throw error;
+      }
+      previous = error;
+      console.warn(`Attempt ${attempt} failed, retrying in ${delay}ms...`);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      delay *= 2;
+    }
+  }
 }
 
 // Single generic upstream call. Resolves to { text, usage } where usage is a
 // raw {inputTokens, outputTokens} object or null when the provider reported no
 // token counts. Never logs or embeds the request URL or API key (Gemini's key
 // travels in the URL) in any thrown error.
-async function callProvider(id, opts) {
+async function callProvider(id, opts, timeoutMs) {
   const provider = PROVIDERS[id];
   const { url, headers, body } = provider.buildRequest(opts);
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body)
-  });
+  const response = await fetchUpstream(provider, url, headers, body, timeoutMs);
 
   let json = null;
   try {
@@ -589,9 +657,7 @@ async function callProvider(id, opts) {
 
   if (!response.ok) {
     const detail = json && json.error !== undefined ? json.error : json;
-    throw new Error(
-      `${provider.label} returned ${response.status}: ${JSON.stringify(detail).slice(0, 500)}`
-    );
+    throw upstreamError(provider, response.status, detail);
   }
 
   const text = provider.extractText(json);
@@ -615,15 +681,11 @@ async function callProvider(id, opts) {
 // Resolves to { usage } where usage is {inputTokens, outputTokens} or null when
 // the provider reported none. Like callProvider, never logs or embeds the
 // request URL or API key (Gemini's key travels in the URL) in a thrown error.
-async function streamProvider(id, opts, onDelta) {
+async function streamProvider(id, opts, onDelta, timeoutMs) {
   const provider = PROVIDERS[id];
   const { url, headers, body } = provider.buildStreamRequest(opts);
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body)
-  });
+  const response = await fetchUpstream(provider, url, headers, body, timeoutMs);
 
   if (!response.ok) {
     let json = null;
@@ -633,9 +695,7 @@ async function streamProvider(id, opts, onDelta) {
       json = null;
     }
     const detail = json && json.error !== undefined ? json.error : json;
-    throw new Error(
-      `${provider.label} returned ${response.status}: ${JSON.stringify(detail).slice(0, 500)}`
-    );
+    throw upstreamError(provider, response.status, detail);
   }
   if (!response.body) {
     throw new Error(`${provider.label} returned an empty response stream.`);
@@ -757,31 +817,16 @@ app.post('/api/generate', rateLimit, async (req, res) => {
 
   const opts = { model, system: systemInstruction, prompt, temperature, maxTokens };
 
-  let attempt = 0;
-  let delay = 1000;
-  while (attempt < 5) {
-    try {
-      const { text, usage } = await callProvider(providerId, opts);
-      const payload = { text };
-      const usagePayload = buildUsagePayload(opts.model, usage);
-      if (usagePayload) payload.usage = usagePayload;
-      return res.json(payload);
-    } catch (error) {
-      if (error.code === 'max_tokens' || error.code === 'no_text') {
-        console.error(error.message);
-        return res.status(502).json({ error: error.message, code: error.code });
-      }
-      attempt += 1;
-      if (attempt >= 5) {
-        console.error(`${provider.label} generation failed after ${attempt} attempts:`, error.message);
-        return res
-          .status(502)
-          .json({ error: `Failed to generate content from ${provider.label}.`, details: error.message });
-      }
-      console.warn(`Attempt ${attempt} failed, retrying in ${delay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      delay *= 2;
-    }
+  try {
+    const { text, usage } = await withRetries(provider, (timeoutMs) =>
+      callProvider(providerId, opts, timeoutMs)
+    );
+    const payload = { text };
+    const usagePayload = buildUsagePayload(opts.model, usage);
+    if (usagePayload) payload.usage = usagePayload;
+    return res.json(payload);
+  } catch (error) {
+    return res.status(502).json({ error: error.message, code: error.code });
   }
 });
 
@@ -828,8 +873,7 @@ function prepareGenerateRequest(reqBody) {
 // responds with Server-Sent Events:
 //   data: {"delta":"<text>"}\n\n            per chunk
 //   data: {"done":true,"usage":{...}}\n\n   terminal (usage omitted if unknown)
-//   data: {"error":"<msg>","status":502}\n\n on failure (plus "code" when the
-//                                           client should not retry)
+//   data: {"error":"<msg>","status":502}\n\n on failure (plus "code")
 app.post('/api/generate/stream', rateLimit, async (req, res) => {
   const prepared = prepareGenerateRequest(req.body);
   if (prepared.error) {
@@ -853,43 +897,22 @@ app.post('/api/generate/stream', rateLimit, async (req, res) => {
     send({ delta: text });
   };
 
-  let attempt = 0;
-  let delay = 1000;
-  while (attempt < 5) {
-    try {
-      const { usage } = await streamProvider(providerId, opts, onDelta);
-      const terminal = { done: true };
-      const usagePayload = buildUsagePayload(opts.model, usage);
-      if (usagePayload) terminal.usage = usagePayload;
-      send(terminal);
-      return res.end();
-    } catch (error) {
-      // Once any bytes have been streamed we cannot retry — the client has
-      // already rendered a partial response.
-      if (delivered) {
-        console.error(`${provider.label} streaming failed mid-stream:`, error.message);
-        send({ error: error.message, status: 502 });
-        return res.end();
-      }
-      if (error.code === 'max_tokens' || error.code === 'no_text') {
-        console.error(error.message);
-        send({ error: error.message, code: error.code, status: 502 });
-        return res.end();
-      }
-      attempt += 1;
-      if (attempt >= 5) {
-        console.error(
-          `${provider.label} streaming failed after ${attempt} attempts:`,
-          error.message
-        );
-        send({ error: `Failed to generate content from ${provider.label}.`, status: 502 });
-        return res.end();
-      }
-      console.warn(`Stream attempt ${attempt} failed, retrying in ${delay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      delay *= 2;
-    }
+  try {
+    // Once any text has been streamed we cannot retry: the client has already
+    // rendered a partial response.
+    const { usage } = await withRetries(
+      provider,
+      (timeoutMs) => streamProvider(providerId, opts, onDelta, timeoutMs),
+      () => !delivered
+    );
+    const terminal = { done: true };
+    const usagePayload = buildUsagePayload(opts.model, usage);
+    if (usagePayload) terminal.usage = usagePayload;
+    send(terminal);
+  } catch (error) {
+    send({ error: error.message, code: error.code, status: 502 });
   }
+  return res.end();
 });
 
 // express.json() failures (oversized or malformed body) as JSON, not the
