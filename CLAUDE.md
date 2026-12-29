@@ -87,8 +87,8 @@ Frontend + thin proxy, one round trip per generation:
    if no text had arrived yet, so a mid-stream failure isn't billed twice), then
    runs a cheap post-validation. The SKILL.md check (`hasSkillFrontmatter`: a
    leading `---` YAML block containing `name:` and `description:`, after
-   `stripOuterCodeFence` removes any wrapping ``` fence the model added) is a hard
-   requirement and throws on failure; the CLAUDE.md check (`mcp` / `build` /
+   `splitDocument` removes any wrapping ``` fence the model added) is a hard
+   requirement and throws on failure; the CLAUDE.md check (`build` /
    `skill`) is advisory (`console.warn`, output still shown).
    - **SKILL.md / OpenAI companion**: `generateSkill()` targets the open Agent
      Skills standard (agentskills.io) — the format Anthropic published and that
@@ -138,6 +138,20 @@ Frontend + thin proxy, one round trip per generation:
      carries a "be concise" length target (SKILL.md ~60-150 lines, system prompt
      ~300-600 words, CoT ~500-900 words, CLAUDE.md <~100 lines). Output tokens
      are most of the cost, so keep these when editing templates.
+   - **Input fidelity**: `buildSystem` appends `FIDELITY_RULES` (keep the
+     user's numbers, dates and conditions; don't invent tools or files) to every
+     generator template, worded as notes to the author so it doesn't leak into
+     the artifact. Don't add today's date: models hard-code it. `tpl.sys.advanced`
+     asks for `<approach>` as a task dependency graph: 3-7 task-specific steps
+     with outputs, dependencies, parallel steps, and a final constraint check.
+     The app itself still makes one call per artifact.
+   - **Rewrite context**: `panelRequest` holds the original request per panel;
+     `refinePanel` sends it as background and saves it as `request` in history.
+   - **Clean files**: every generator and Rewrite passes its result through
+     `splitDocument`, which removes a wrapping ``` fence and a lead-in line
+     ("Here is the prompt:"); with those left in, a chat model reviews the pasted
+     prompt instead of following it. Anything the model wrote
+     after it goes to `.panel-note` (`addModelNotes`), not into the file.
    - **No reasoning transcripts**: `tpl.sys.standard` / `tpl.sys.advanced` tell
      the model NOT to make generated prompts ask for written-out chain of
      thought or `<thinking>` tags (the "CoT" prompt uses an `<approach>` section

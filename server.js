@@ -57,6 +57,18 @@ function openAiUsage(u) {
   return Object.keys(out).length ? out : null;
 }
 
+// All answer text in a Gemini response or stream chunk. A candidate can hold
+// several parts; reading only the first one cuts the document short. Thought
+// summaries are skipped.
+function geminiText(json) {
+  const candidate = json && json.candidates && json.candidates[0];
+  const parts = (candidate && candidate.content && candidate.content.parts) || [];
+  return parts
+    .filter((p) => p && typeof p.text === 'string' && !p.thought)
+    .map((p) => p.text)
+    .join('');
+}
+
 // Gemini usageMetadata -> {inputTokens, outputTokens} (or null). Thinking
 // tokens (thoughtsTokenCount) bill at the output rate but are reported apart
 // from candidatesTokenCount, so fold them in.
@@ -88,8 +100,8 @@ function geminiThinkingLevel(model) {
 }
 
 function openAiReasoningEffort(model) {
-  // GPT-6 models accept 'low' (Astra and Sol reject 'none').
-  return /^gpt-6/.test(model) ? 'low' : undefined;
+  // GPT-6 and GPT-5.6 models accept 'low' (Astra and Sol reject 'none').
+  return /^gpt-(6|5\.6)/.test(model) ? 'low' : undefined;
 }
 
 function grokReasoningEffort(model) {
@@ -224,14 +236,7 @@ const PROVIDERS = {
       };
     },
     extractText(json) {
-      return json &&
-        json.candidates &&
-        json.candidates[0] &&
-        json.candidates[0].content &&
-        json.candidates[0].content.parts &&
-        json.candidates[0].content.parts[0]
-        ? json.candidates[0].content.parts[0].text
-        : undefined;
+      return geminiText(json);
     },
     // A blocked prompt has no candidates, only promptFeedback.blockReason.
     extractStopReason(json) {
@@ -253,14 +258,7 @@ const PROVIDERS = {
       };
     },
     extractStreamDelta(json) {
-      const part =
-        json &&
-        json.candidates &&
-        json.candidates[0] &&
-        json.candidates[0].content &&
-        json.candidates[0].content.parts &&
-        json.candidates[0].content.parts[0];
-      return part && typeof part.text === 'string' ? part.text : null;
+      return geminiText(json) || null;
     },
     extractStreamUsage(json) {
       return geminiUsage(json && json.usageMetadata);
@@ -270,7 +268,7 @@ const PROVIDERS = {
   anthropic: {
     label: 'Anthropic Claude',
     envKey: PROVIDER_ENV.anthropic,
-    models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-fable-5-2'],
+    models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2'],
     defaultModel: 'claude-sonnet-5-5',
     cheapModel: 'claude-haiku-5-5',
     // Current Claude models reject a `temperature` param, so this provider
@@ -364,7 +362,7 @@ const PROVIDERS = {
     id: 'openai',
     label: 'OpenAI',
     url: 'https://api.openai.com/v1/chat/completions',
-    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra'],
+    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-luna', 'gpt-6.2-astra'],
     defaultModel: 'gpt-6.2-sol',
     cheapModel: 'gpt-6-luna',
     // OpenAI's migration guide says to omit temperature for GPT-6 models.
@@ -411,6 +409,7 @@ const PRICING = {
   // Shut down 2026-12-01; Google now serves it as gemini-3.5-flash-lite.
   'gemini-2.5-flash': { input: 0.30, output: 2.50 },
   'claude-fable-5-2': { input: 8, output: 40 },
+  'claude-opus-5-6': { input: 4, output: 20 },
   'claude-opus-5-5': { input: 4, output: 20 },
   'claude-sonnet-5-5': { input: 2, output: 10 },
   // Prompts up to 100k tokens; longer prompts bill at $0.50 / $2.50.
@@ -424,6 +423,7 @@ const PRICING = {
   'gpt-6.2-sol': { input: 2, output: 10 },
   'gpt-6.1-terra': { input: 1, output: 5 },
   'gpt-6-luna': { input: 0.10, output: 0.50 },
+  'gpt-5.6-luna': { input: 0.20, output: 1.20 },
   // gpt-4.1 / gpt-4o dated snapshots shut down 2027-01-14.
   'gpt-4.1': { input: 2, output: 8 },
   'gpt-4.1-mini': { input: 0.40, output: 1.60 },
