@@ -100,8 +100,8 @@ function geminiThinkingLevel(model) {
 }
 
 function openAiReasoningEffort(model) {
-  // GPT-6 models accept 'low' (Astra and Sol reject 'none').
-  return /^gpt-6/.test(model) ? 'low' : undefined;
+  // GPT-6 and GPT-5.6 models accept 'low' (Astra and Sol reject 'none').
+  return /^gpt-(6|5\.6)/.test(model) ? 'low' : undefined;
 }
 
 function grokReasoningEffort(model) {
@@ -362,7 +362,7 @@ const PROVIDERS = {
     id: 'openai',
     label: 'OpenAI',
     url: 'https://api.openai.com/v1/chat/completions',
-    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra'],
+    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5.6-luna', 'gpt-6.2-astra'],
     defaultModel: 'gpt-6.2-sol',
     cheapModel: 'gpt-6-luna',
     // OpenAI's migration guide says to omit temperature for GPT-6 models.
@@ -423,6 +423,7 @@ const PRICING = {
   'gpt-6.2-sol': { input: 2, output: 10 },
   'gpt-6.1-terra': { input: 1, output: 5 },
   'gpt-6-luna': { input: 0.10, output: 0.50 },
+  'gpt-5.6-luna': { input: 0.20, output: 1.20 },
   // gpt-4.1 / gpt-4o dated snapshots shut down 2027-01-14.
   'gpt-4.1': { input: 2, output: 8 },
   'gpt-4.1-mini': { input: 0.40, output: 1.60 },
