@@ -1,6 +1,6 @@
 {
   "name": "prompt-eng",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Secure local proxy for prompt_eng.html and Gemini API integration.",
   "main": "server.js",
   "author": "RazVais",
