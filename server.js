@@ -57,6 +57,18 @@ function openAiUsage(u) {
   return Object.keys(out).length ? out : null;
 }
 
+// All answer text in a Gemini response or stream chunk. A candidate can hold
+// several parts; reading only the first one cuts the document short. Thought
+// summaries are skipped.
+function geminiText(json) {
+  const candidate = json && json.candidates && json.candidates[0];
+  const parts = (candidate && candidate.content && candidate.content.parts) || [];
+  return parts
+    .filter((p) => p && typeof p.text === 'string' && !p.thought)
+    .map((p) => p.text)
+    .join('');
+}
+
 // Gemini usageMetadata -> {inputTokens, outputTokens} (or null). Thinking
 // tokens (thoughtsTokenCount) bill at the output rate but are reported apart
 // from candidatesTokenCount, so fold them in.
@@ -224,14 +236,7 @@ const PROVIDERS = {
       };
     },
     extractText(json) {
-      return json &&
-        json.candidates &&
-        json.candidates[0] &&
-        json.candidates[0].content &&
-        json.candidates[0].content.parts &&
-        json.candidates[0].content.parts[0]
-        ? json.candidates[0].content.parts[0].text
-        : undefined;
+      return geminiText(json);
     },
     // A blocked prompt has no candidates, only promptFeedback.blockReason.
     extractStopReason(json) {
@@ -253,14 +258,7 @@ const PROVIDERS = {
       };
     },
     extractStreamDelta(json) {
-      const part =
-        json &&
-        json.candidates &&
-        json.candidates[0] &&
-        json.candidates[0].content &&
-        json.candidates[0].content.parts &&
-        json.candidates[0].content.parts[0];
-      return part && typeof part.text === 'string' ? part.text : null;
+      return geminiText(json) || null;
     },
     extractStreamUsage(json) {
       return geminiUsage(json && json.usageMetadata);
