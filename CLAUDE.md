@@ -148,7 +148,9 @@ Frontend + thin proxy, one round trip per generation:
    - **Rewrite context**: `panelRequest` holds the original request per panel;
      `refinePanel` sends it as background and saves it as `request` in history.
    - **Clean files**: every generator and Rewrite passes its result through
-     `splitDocument`, which removes a wrapping ``` fence. Anything the model wrote
+     `splitDocument`, which removes a wrapping ``` fence and a lead-in line
+     ("Here is the prompt:"); with those left in, a chat model reviews the pasted
+     prompt instead of following it. Anything the model wrote
      after it goes to `.panel-note` (`addModelNotes`), not into the file.
    - **No reasoning transcripts**: `tpl.sys.standard` / `tpl.sys.advanced` tell
      the model NOT to make generated prompts ask for written-out chain of

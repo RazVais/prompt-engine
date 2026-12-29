@@ -1069,12 +1069,26 @@ tailwind.config = {
         return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "").trim();
     }
 
+    // Drop a short lead-in such as "Here is the system prompt:" before the file
+    // itself. Pasted into a chat, that line makes the model review the prompt
+    // instead of following it. Only plain text directly before a fence, or
+    // ending in a colon before a tag, heading or frontmatter, counts.
+    function stripIntro(text) {
+        const m = text.match(/^((?:(?![`#<>|*+-]|\d+[.)])[^\n]*\n){1,4}?)\s*(?=```(?:xml|markdown|md|text|yaml|html)?[ \t]*\n|<[a-z][\w-]*>|# |---\n)/i);
+        if (!m || !m[1].trim() || m[1].length > 300) return text;
+        const rest = text.slice(m[0].length);
+        if (!rest.startsWith('```')) return /[:：]$/.test(m[1].trim()) ? rest : text;
+        // Keep the text when the fence is just a small block inside a document.
+        const { text: inner, notes } = splitDocument(rest);
+        return inner.length > notes.length ? rest : text;
+    }
+
     // Models sometimes wrap a whole file in a ``` fence, or add notes after it,
     // despite being told not to. Returns { text, notes }: the raw file content,
     // and whatever followed the closing fence ('' if nothing). Text that doesn't
     // start with a fence is returned as is.
     function splitDocument(raw) {
-        const trimmed = String(raw).trim();
+        const trimmed = stripIntro(String(raw).trim().replace(/\r\n/g, '\n'));
         const lines = trimmed.split(/\r?\n/);
         if (!/^```[\w-]*[ \t]*$/.test(lines[0])) return { text: trimmed, notes: '' };
 
