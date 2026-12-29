@@ -59,7 +59,11 @@ Frontend + thin proxy, one round trip per generation:
    - `POST /api/generate/stream` — same request/validation, returns SSE:
      `data: {"delta":"…"}` per chunk then `data: {"done":true,"usage":{…}}`, or
      `data: {"error":"…","status":…}`. Retries only before the first byte;
-     mid-stream errors stop without retry. `streamProvider()` handles the
+     mid-stream errors stop without retry. A finished response with no text
+     (`noTextError`: token cap hit while thinking, or a refusal/block) is an error
+     with a `code` (`max_tokens` / `no_text`) on both routes; it is never retried
+     by the server, and the client doesn't fall back on any error with a `code`.
+     `streamProvider()` handles the
      per-provider SSE parsing (Gemini `streamGenerateContent?alt=sse`, Anthropic
      `stream:true`, OpenAI/Grok `stream:true` + `stream_options.include_usage`).
    - In-process fixed-window rate limiter (per `req.ip`) on both `/api/generate*`
@@ -101,19 +105,26 @@ Frontend + thin proxy, one round trip per generation:
      `/api/providers`, populates the provider select, editable model
      `<datalist>`, temperature slider, max-tokens field. `getGenerationSettings()`
      merges these into every generate request; persisted in
-     `localStorage.promptEngineSettings`. Temperature control hides when the
+     `localStorage.promptEngineSettings`. A saved model is reused on load only
+     while the provider's `models` list still contains it; otherwise the field
+     resets to `defaultModel` (so hand-typed custom IDs don't survive a reload).
+     Temperature control hides when the
      provider reports `temperature: null` (Anthropic, OpenAI). Fetch failure → panel
      disables, requests use server defaults. `#cheapRefineToggle` (default on,
      saved as `cheapRefine`) makes Refine use the provider's `cheapModel`.
    - **Streaming**: `generateInto(payload, outputDiv)` shows the panel, calls
      `showOutput` on each delta, returns `{ text, usage }`.
+   - **Panel errors**: the `<pre>` holds only documents. Errors go through
+     `showError` into the panel's `.panel-error` line, so a mid-stream failure
+     keeps the partial text and a failed Rewrite restores the original document.
    - **Usage line** (`renderUsage`): muted token count + `~$cost` (or "עלות לא
      ידועה" / "unknown cost") under each panel, from the response `usage`.
    - **Refine** (`refinePanel`): the `.refine-bar` under each panel re-sends the
      current `<pre>` text + an edit instruction with a generic "edit this
      document" system prompt; result replaces the panel and is saved to history.
      Runs on the provider's `cheapModel` when `#cheapRefineToggle` is on
-     (`getCheapRefineModel`).
+     (`getCheapRefineModel`). For `SKILL.md` the result goes through the same
+     fence strip + `hasSkillFrontmatter` check as generation.
    - **Output length**: each `tpl.sys.*` template (except the YAML companion)
      carries a "be concise" length target (SKILL.md ~60-150 lines, system prompt
      ~300-600 words, CoT ~500-900 words, CLAUDE.md <~100 lines). Output tokens
@@ -130,7 +141,10 @@ Frontend + thin proxy, one round trip per generation:
      `CLAUDE.md`.
    - History (last 50) in `localStorage.promptEngineHistory` — nothing
      server-side. Entries record `settings: { provider, model }` and `usage`
-     when present; older entries without them still render. Export/import as JSON
+     when present — the settings the request was sent with; a cheap-model Rewrite
+     also stores `mainModel`, which is what Restore puts back. Imported entries
+     are untrusted: `renderHistory` sets their values via `textContent` only.
+     Older entries without them still render. Export/import as JSON
      (`exportHistory` / `importHistory`, merge-by-`id`).
 
 3. **`public/ai_agents_expert_cheat_sheet.html`** — a standalone static reference page

@@ -205,6 +205,7 @@ tailwind.config = {
                     </div>
                 </div>
                 <pre class="whitespace-pre-wrap text-slate-300"></pre>
+                <div class="panel-error hidden mt-3 text-xs text-red-400 whitespace-pre-wrap" role="alert"></div>
                 <div class="usage-line hidden mt-3 text-[11px] text-slate-500 font-mono"></div>
                 <div class="refine-bar hidden mt-4 pt-3 border-t border-slate-700 flex gap-2 items-center">
                     <input id="promptRefineInput" type="text" data-i18n-placeholder="refine.placeholder" placeholder="תאר שינוי לביצוע…" class="ai-input rounded-lg p-2 flex-1 text-xs" onkeydown="if(event.key==='Enter'){event.preventDefault();refinePanel('promptOutput');}">
@@ -221,6 +222,7 @@ tailwind.config = {
                     </div>
                 </div>
                 <pre dir="ltr" class="whitespace-pre-wrap text-amber-300 text-left"></pre>
+                <div class="panel-error hidden mt-3 text-xs text-red-400 whitespace-pre-wrap" role="alert"></div>
             </div>
         </div>
     </section>
@@ -242,6 +244,7 @@ tailwind.config = {
                 <button onclick="downloadPanel('claudeOutput')" data-i18n="output.download" class="bg-slate-800 text-white text-[10px] px-2 py-1 rounded">הורד</button>
             </div>
             <pre class="whitespace-pre-wrap text-green-400"></pre>
+            <div class="panel-error hidden mt-3 text-xs text-red-400 whitespace-pre-wrap" role="alert"></div>
             <div class="usage-line hidden mt-2 text-[10px] text-slate-500 font-mono"></div>
             <div class="refine-bar hidden mt-3 pt-2 border-t border-slate-700 flex gap-2 items-center">
                 <input id="claudeRefineInput" type="text" data-i18n-placeholder="refine.placeholder" placeholder="תאר שינוי לביצוע…" class="ai-input rounded p-1.5 flex-1 text-[10px]" onkeydown="if(event.key==='Enter'){event.preventDefault();refinePanel('claudeOutput');}">
@@ -358,6 +361,10 @@ tailwind.config = {
             'validate.tooLong': 'הקלט חורג מ־{n} תווים.',
             'error.prefix': 'שגיאה: ',
             'error.skillValidation': 'יצירת קובץ SKILL.md נכשלה באימות. פשט את המשימה ונסה שוב.',
+            'error.skillRewrite': 'השכתוב החזיר קובץ SKILL.md לא תקין, ולכן המסמך הקודם נשמר. נסה שוב או כבה את המודל הזול לשכתוב.',
+            'error.code.max_tokens': 'המודל ניצל את כל מכסת הטוקנים לפני שכתב טקסט. הגדל את מספר הטוקנים המרבי ונסה שוב.',
+            'error.code.no_text': 'המודל סיים בלי להחזיר טקסט. נסח מחדש את הבקשה או בחר מודל אחר.',
+            'error.code.too_large': 'המסמך גדול מדי לשליחה.',
             'alert.copied': 'התוכן הועתק בהצלחה!',
             'alert.copyFail': 'לא ניתן להעתיק ללוח. נסה שוב.',
             'tpl.sys.skill': "You are an expert at authoring Agent Skills in the open SKILL.md standard (agentskills.io) — originally developed by Anthropic for Claude and now also adopted by OpenAI's Codex CLI and ChatGPT, so the same file works unmodified across both ecosystems.\nThe user will describe a task or workflow. Generate ONE valid SKILL.md file.\n\nThe file MUST begin with a line containing exactly ---, then the YAML frontmatter, then a closing line containing exactly ---, then the Markdown body.\n\nRequired YAML frontmatter fields:\n- name: 1-64 chars, lowercase letters/numbers/hyphens only (a slug), no leading/trailing or double hyphens, must match the skill's folder name.\n- description: 1-1024 chars, non-empty. Must state BOTH what the skill does AND when to use it, with concrete trigger keywords.\n\nOptional frontmatter (include ONLY when relevant to this task):\n- license\n- compatibility (max 500 chars; only if the skill needs a specific environment: a particular product, system packages, network access)\n- metadata (a free-form string-to-string map, e.g. author/version)\n- allowed-tools (a space-separated list of pre-approved tools)\n\nBody (Markdown, no format restrictions; the spec allows up to ~500 lines, but aim for roughly 60-150 lines — every line is loaded into the agent's context each time the skill runs):\n- A short overview of what the skill does\n- Step-by-step instructions written in IMPERATIVE style (\"Do X\", \"Check Y\")\n- One or two short input/output examples\n- Common edge cases\n- If the skill needs supporting files, reference them under scripts/, references/, or assets/ subfolders with relative links instead of inlining everything (progressive disclosure) — do not invent files you are not also describing\n\nBe concise: state each rule once, skip generic advice the agent already follows, and add no filler.\nOutput ONLY the markdown content of SKILL.md, ready to save as-is — no commentary, no code fences.\nWrite all human-readable prose in Hebrew; keep every YAML key, structural token, file path, and command in English.",
@@ -431,6 +438,10 @@ tailwind.config = {
             'validate.tooLong': 'Input exceeds {n} characters.',
             'error.prefix': 'Error: ',
             'error.skillValidation': 'Generated SKILL.md failed validation. Please simplify the task and try again.',
+            'error.skillRewrite': 'The rewrite returned an invalid SKILL.md, so the previous document was kept. Try again, or turn off the cheaper Rewrite model.',
+            'error.code.max_tokens': 'The model used up max tokens before writing any text. Raise max tokens and try again.',
+            'error.code.no_text': 'The model finished without returning any text. Rephrase the request or pick another model.',
+            'error.code.too_large': 'The document is too large to send.',
             'alert.copied': 'Copied to clipboard!',
             'alert.copyFail': 'Unable to copy to clipboard. Please try again.',
             'tpl.sys.skill': "You are an expert at authoring Agent Skills in the open SKILL.md standard (agentskills.io) — originally developed by Anthropic for Claude and now also adopted by OpenAI's Codex CLI and ChatGPT, so the same file works unmodified across both ecosystems.\nThe user will describe a task or workflow. Generate ONE valid SKILL.md file.\n\nThe file MUST begin with a line containing exactly ---, then the YAML frontmatter, then a closing line containing exactly ---, then the Markdown body.\n\nRequired YAML frontmatter fields:\n- name: 1-64 chars, lowercase letters/numbers/hyphens only (a slug), no leading/trailing or double hyphens, must match the skill's folder name.\n- description: 1-1024 chars, non-empty. Must state BOTH what the skill does AND when to use it, with concrete trigger keywords.\n\nOptional frontmatter (include ONLY when relevant to this task):\n- license\n- compatibility (max 500 chars; only if the skill needs a specific environment: a particular product, system packages, network access)\n- metadata (a free-form string-to-string map, e.g. author/version)\n- allowed-tools (a space-separated list of pre-approved tools)\n\nBody (Markdown, no format restrictions; the spec allows up to ~500 lines, but aim for roughly 60-150 lines — every line is loaded into the agent's context each time the skill runs):\n- A short overview of what the skill does\n- Step-by-step instructions written in IMPERATIVE style (\"Do X\", \"Check Y\")\n- One or two short input/output examples\n- Common edge cases\n- If the skill needs supporting files, reference them under scripts/, references/, or assets/ subfolders with relative links instead of inlining everything (progressive disclosure) — do not invent files you are not also describing\n\nBe concise: state each rule once, skip generic advice the agent already follows, and add no filler.\nOutput ONLY the markdown content of SKILL.md, ready to save as-is — no commentary, no code fences.\nWrite all human-readable prose in English.",
@@ -549,14 +560,23 @@ tailwind.config = {
     // Current output kind for #promptOutput: 'skill' | 'standard' | 'advanced'
     let currentPromptKind = null;
 
+    // Bump when a saved value needs migrating in loadSettings().
+    const SETTINGS_VERSION = 2;
+
     function loadSettings() {
-        try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); }
+        let saved;
+        try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); }
         catch (e) { return null; }
+        // v1 always stored its 8192 default, which is too low now that the cap
+        // also covers thinking tokens. Drop it so the current default applies.
+        if (saved && !(saved.version >= 2) && saved.maxTokens === 8192) delete saved.maxTokens;
+        return saved;
     }
 
     function saveSettings() {
         if (!settingsAvailable) return;
         const data = {
+            version: SETTINGS_VERSION,
             provider: document.getElementById('providerSelect').value,
             model: document.getElementById('modelInput').value.trim()
         };
@@ -612,8 +632,13 @@ tailwind.config = {
             dl.appendChild(opt);
         });
 
+        // Reuse the saved model only while the provider still lists it, so a
+        // retired model doesn't stick around after the server's list changes.
+        // (Trade-off: a hand-typed custom model ID resets to the default on reload.)
+        const savedModel = savedForThis && savedForThis.model;
+        const savedModelListed = savedModel && (p.models || []).includes(savedModel);
         document.getElementById('modelInput').value =
-            (savedForThis && savedForThis.model) || p.defaultModel || '';
+            (savedModelListed ? savedModel : p.defaultModel) || '';
         document.getElementById('cheapRefineModel').textContent = p.cheapModel ? '(' + p.cheapModel + ')' : '';
 
         const tempControl = document.getElementById('tempControl');
@@ -724,7 +749,9 @@ tailwind.config = {
                 applyProvider(p);
             }
         }
-        if (s.model) document.getElementById('modelInput').value = s.model;
+        // A Rewrite entry may have run on the cheap model; restore the main one.
+        const model = s.mainModel || s.model;
+        if (model) document.getElementById('modelInput').value = model;
         saveSettings();
     }
 
@@ -749,9 +776,11 @@ tailwind.config = {
         downloadText(filename, text);
     }
 
-    function saveToHistory(type, label, input, output, usage, extra) {
+    // `settings` is what the request was actually sent with: { provider, model },
+    // plus mainModel when a Rewrite ran on the cheap model instead.
+    function saveToHistory(type, label, input, output, usage, settings, extra) {
         const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-        const gs = getGenerationSettings();
+        const gs = settings || {};
         const entry = {
             id: Date.now().toString(),
             timestamp: new Date().toISOString(),
@@ -762,6 +791,7 @@ tailwind.config = {
         };
         if (gs.provider || gs.model) {
             entry.settings = { provider: gs.provider, model: gs.model };
+            if (gs.mainModel) entry.settings.mainModel = gs.mainModel;
         }
         if (usageHasTokens(usage)) {
             entry.usage = {
@@ -826,25 +856,33 @@ tailwind.config = {
                     if (totTok) metaBits.push(t('usage.approxTokens', { n: totTok.toLocaleString(localeTag()) }));
                 }
             }
-            const settingsTag = metaBits.length
-                ? `<span class="text-slate-500 text-[10px] font-mono">${metaBits.join(' · ')}</span>`
-                : '';
-
             const div = document.createElement('div');
             div.className = 'history-item rounded-2xl p-4 flex items-start gap-4';
+            // Entries can come from an imported file, so item values are only ever
+            // set through textContent / listeners, never put in the markup.
             div.innerHTML = `
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 mb-1 flex-wrap">
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">${badgeLabel}</span>
-                        <span class="text-slate-500 text-xs">${dateStr}</span>
-                        ${settingsTag}
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border" data-slot="badge"></span>
+                        <span class="text-slate-500 text-xs" data-slot="date"></span>
+                        <span class="text-slate-500 text-[10px] font-mono" data-slot="meta"></span>
                     </div>
-                    <p class="text-slate-300 text-sm truncate">${preview}</p>
+                    <p class="text-slate-300 text-sm truncate" data-slot="preview"></p>
                 </div>
                 <div class="flex gap-2 shrink-0">
-                    <button onclick="restoreHistoryItem('${item.id}')" class="bg-brand-primary/20 hover:bg-brand-primary/40 text-brand-primary text-xs px-3 py-1.5 rounded-lg transition font-bold">${t('history.restore')}</button>
-                    <button onclick="deleteHistoryItem('${item.id}')" class="bg-slate-700/60 hover:bg-red-900/40 text-slate-400 hover:text-red-400 text-xs px-3 py-1.5 rounded-lg transition">✕</button>
+                    <button data-slot="restore" class="bg-brand-primary/20 hover:bg-brand-primary/40 text-brand-primary text-xs px-3 py-1.5 rounded-lg transition font-bold"></button>
+                    <button data-slot="delete" class="bg-slate-700/60 hover:bg-red-900/40 text-slate-400 hover:text-red-400 text-xs px-3 py-1.5 rounded-lg transition">✕</button>
                 </div>`;
+            const slot = name => div.querySelector(`[data-slot="${name}"]`);
+            slot('badge').className += ' ' + badgeClass;
+            slot('badge').textContent = badgeLabel;
+            slot('date').textContent = dateStr;
+            if (metaBits.length) slot('meta').textContent = metaBits.join(' · ');
+            else slot('meta').remove();
+            slot('preview').textContent = preview;
+            slot('restore').textContent = t('history.restore');
+            slot('restore').addEventListener('click', () => restoreHistoryItem(item.id));
+            slot('delete').addEventListener('click', () => deleteHistoryItem(item.id));
             container.appendChild(div);
         });
     }
@@ -859,10 +897,8 @@ tailwind.config = {
         if (item.type === 'claudeMd') {
             document.getElementById('claudeInput').value = item.input;
             const outputDiv = document.getElementById('claudeOutput');
-            outputDiv.querySelector('pre').textContent = item.output;
-            outputDiv.classList.remove('hidden');
+            showOutput(outputDiv, item.output);
             renderUsage(outputDiv, item.usage || null);
-            showRefineBar(outputDiv);
             outputDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else {
             document.getElementById('promptInput').value = item.input;
@@ -873,15 +909,12 @@ tailwind.config = {
             } else {
                 document.getElementById('outputTypeLabel').textContent = item.label;
             }
-            outputDiv.querySelector('pre').textContent = item.output;
-            outputDiv.classList.remove('hidden');
+            showOutput(outputDiv, item.output);
             renderUsage(outputDiv, item.usage || null);
-            showRefineBar(outputDiv);
 
             const openaiDiv = document.getElementById('promptOutputOpenai');
             if (item.type === 'skill' && item.companion) {
-                openaiDiv.querySelector('pre').textContent = item.companion;
-                openaiDiv.classList.remove('hidden');
+                showOutput(openaiDiv, item.companion);
                 document.getElementById('skillOpenaiToggle').checked = true;
             } else {
                 openaiDiv.classList.add('hidden');
@@ -1051,18 +1084,38 @@ tailwind.config = {
         el.classList.remove('hidden');
     }
 
-    function showRefineBar(outputDiv) {
+    // Put a document in the panel's <pre> (empty string clears it). The <pre>
+    // only ever holds a document; errors go to showError, so Rewrite, copy and
+    // download can't pick up an error message as content.
+    function showOutput(outputDiv, text) {
+        outputDiv.querySelector('pre').textContent = text;
+        outputDiv.classList.remove('hidden');
+        clearError(outputDiv);
         const bar = outputDiv.querySelector('.refine-bar');
-        if (bar) bar.classList.remove('hidden');
+        if (bar) bar.classList.toggle('hidden', !text);
     }
 
-    function showOutput(outputDiv, message, isError = false) {
-        const outputPre = outputDiv.querySelector('pre');
-        outputPre.textContent = message;
-        outputPre.classList.toggle('text-red-400', isError);
+    // Show an error under the panel's document, leaving the document as it is.
+    function showError(outputDiv, message) {
+        const el = outputDiv.querySelector('.panel-error');
+        el.textContent = message;
+        el.classList.remove('hidden');
         outputDiv.classList.remove('hidden');
-        if (isError) renderUsage(outputDiv, null);
-        if (!isError) showRefineBar(outputDiv);
+    }
+
+    function clearError(outputDiv) {
+        const el = outputDiv.querySelector('.panel-error');
+        el.textContent = '';
+        el.classList.add('hidden');
+    }
+
+    // Error from a failed server reply. A `code` means retrying won't help.
+    function serverError(body, fallbackMessage) {
+        const code = body && body.code;
+        const key = 'error.code.' + code;
+        const err = new Error(code && i18nHas(key) ? t(key) : ((body && body.error) || fallbackMessage));
+        if (code) err.code = code;
+        return err;
     }
 
     async function refinePanel(elementId) {
@@ -1087,11 +1140,32 @@ tailwind.config = {
             // run on the provider's cheaper model (settings toggle, default on).
             const settings = getGenerationSettings();
             const cheapModel = getCheapRefineModel();
-            if (cheapModel) settings.model = cheapModel;
-            const { text: result, usage } = await generateInto({ ...settings, prompt, systemInstruction }, outputDiv);
-            showOutput(outputDiv, result, false);
+            const usedSettings = { ...settings };
+            if (cheapModel && cheapModel !== settings.model) {
+                usedSettings.model = cheapModel;
+                usedSettings.mainModel = settings.model;
+            }
+            const { mainModel, ...requestSettings } = usedSettings;
+
+            const usageEl = outputDiv.querySelector('.usage-line');
+            const previousUsage = usageEl.textContent;
+            let result, usage;
+            try {
+                ({ text: result, usage } = await generateInto({ ...requestSettings, prompt, systemInstruction }, outputDiv));
+                if (kind === 'skill') {
+                    result = stripOuterCodeFence(result);
+                    if (!hasSkillFrontmatter(result)) throw new Error(t('error.skillRewrite'));
+                }
+            } catch (err) {
+                // Put the original document back; runRequest shows the error below it.
+                showOutput(outputDiv, currentDoc);
+                usageEl.textContent = previousUsage;
+                usageEl.classList.toggle('hidden', !previousUsage);
+                throw err;
+            }
+            showOutput(outputDiv, result);
             renderUsage(outputDiv, usage);
-            saveToHistory(kind, baseLabel + t('refine.rewrittenSuffix'), '↻ ' + instruction, result, usage);
+            saveToHistory(kind, baseLabel + t('refine.rewrittenSuffix'), '↻ ' + instruction, result, usage, usedSettings);
             inputEl.value = '';
         });
     }
@@ -1105,7 +1179,7 @@ tailwind.config = {
 
         const result = await response.json();
         if (!response.ok || result.error) {
-            throw new Error(result.error || `Server returned ${response.status}`);
+            throw serverError(result, `Server returned ${response.status}`);
         }
         return { text: result.text, usage: result.usage || null };
     }
@@ -1121,12 +1195,9 @@ tailwind.config = {
         });
 
         if (!res.ok || !res.body) {
-            let msg = `Server returned ${res.status}`;
-            try {
-                const j = await res.json();
-                if (j && j.error) msg = j.error;
-            } catch (e) {}
-            throw new Error(msg);
+            let body = null;
+            try { body = await res.json(); } catch (e) {}
+            throw serverError(body, `Server returned ${res.status}`);
         }
 
         const reader = res.body.getReader();
@@ -1147,7 +1218,7 @@ tailwind.config = {
                 fullText += obj.delta;
                 onDelta(fullText);
             } else if (obj.error) {
-                throw new Error(obj.error);
+                throw serverError(obj);
             } else if (obj.done) {
                 usage = obj.usage || null;
                 done = true;
@@ -1178,6 +1249,7 @@ tailwind.config = {
     // any text arrives, falls back once to the non-stream endpoint. A failure
     // after text has arrived is re-thrown instead: the partial answer was
     // already billed, and a fallback would pay for the whole document again.
+    // So is one the server marked with a `code`, which a fallback would only repeat.
     // Returns { text, usage }.
     async function generateInto(payload, outputDiv) {
         outputDiv.classList.remove('hidden');
@@ -1186,10 +1258,10 @@ tailwind.config = {
         try {
             return await sendGenerateRequestStream(payload, (soFar) => {
                 receivedText = true;
-                showOutput(outputDiv, soFar, false);
+                showOutput(outputDiv, soFar);
             });
         } catch (streamErr) {
-            if (receivedText) throw streamErr;
+            if (receivedText || streamErr.code) throw streamErr;
             console.warn('Streaming failed, falling back to /api/generate:', streamErr);
             const { text, usage } = await sendGenerateRequest(payload);
             return { text, usage };
@@ -1200,12 +1272,13 @@ tailwind.config = {
         const originalText = btn.innerHTML;
         setAllControlsDisabled(true);
         btn.innerHTML = '<div class="loader"></div>';
+        clearError(outputDiv);
 
         try {
             await callback();
         } catch (error) {
             console.error('Request failed:', error);
-            showOutput(outputDiv, t('error.prefix') + error.message, true);
+            showError(outputDiv, t('error.prefix') + error.message);
         } finally {
             btn.innerHTML = originalText;
             setAllControlsDisabled(false);
@@ -1218,7 +1291,7 @@ tailwind.config = {
         const outputDiv = document.getElementById('promptOutput');
 
         if (validationError) {
-            showOutput(outputDiv, validationError, true);
+            showError(outputDiv, validationError);
             return;
         }
 
@@ -1230,38 +1303,42 @@ tailwind.config = {
         openaiDiv.classList.add('hidden');
 
         await runRequest(btn, outputDiv, async () => {
+            showOutput(outputDiv, '');
+            const settings = getGenerationSettings();
             const system = t('tpl.sys.skill');
 
             const prompt = `Create an Agent Skill (SKILL.md) for the following task:\n${input}`;
-            const { text: raw, usage } = await generateInto({ ...getGenerationSettings(), prompt, systemInstruction: system }, outputDiv);
+            const { text: raw, usage } = await generateInto({ ...settings, prompt, systemInstruction: system }, outputDiv);
             const result = stripOuterCodeFence(raw);
 
             if (!hasSkillFrontmatter(result)) {
+                showOutput(outputDiv, ''); // don't leave a rejected file to copy or download
                 throw new Error(t('error.skillValidation'));
             }
 
-            showOutput(outputDiv, result, false);
+            showOutput(outputDiv, result);
             renderUsage(outputDiv, usage);
 
             let companion = null;
             if (wantOpenai) {
+                showOutput(openaiDiv, '');
                 try {
                     const companionSystem = t('tpl.sys.skillOpenai');
                     const companionPrompt = `Here is the SKILL.md file:\n\n${result}\n\nGenerate the matching agents/openai.yaml companion file for it.`;
-                    const { text: companionRaw } = await generateInto({ ...getGenerationSettings(), prompt: companionPrompt, systemInstruction: companionSystem }, openaiDiv);
+                    const { text: companionRaw } = await generateInto({ ...settings, prompt: companionPrompt, systemInstruction: companionSystem }, openaiDiv);
                     const companionResult = stripOuterCodeFence(companionRaw);
                     if (!companionResult.toLowerCase().includes('interface:')) {
                         console.warn('Generated agents/openai.yaml did not include an "interface:" section — this is expected for narrowly-scoped skills. Showing output anyway.');
                     }
-                    showOutput(openaiDiv, companionResult, false);
+                    showOutput(openaiDiv, companionResult);
                     companion = companionResult;
                 } catch (companionErr) {
                     console.error('OpenAI companion generation failed:', companionErr);
-                    showOutput(openaiDiv, t('error.prefix') + companionErr.message, true);
+                    showError(openaiDiv, t('error.prefix') + companionErr.message);
                 }
             }
 
-            saveToHistory('skill', 'SKILL.md', input, result, usage, companion ? { companion } : null);
+            saveToHistory('skill', 'SKILL.md', input, result, usage, settings, companion ? { companion } : null);
         });
     }
 
@@ -1271,7 +1348,7 @@ tailwind.config = {
         const outputDiv = document.getElementById('promptOutput');
 
         if (validationError) {
-            showOutput(outputDiv, validationError, true);
+            showError(outputDiv, validationError);
             return;
         }
 
@@ -1282,6 +1359,8 @@ tailwind.config = {
         document.getElementById('promptOutputOpenai').classList.add('hidden');
 
         await runRequest(btn, outputDiv, async () => {
+            showOutput(outputDiv, '');
+            const settings = getGenerationSettings();
             const system = mode === 'advanced'
                 ? t('tpl.sys.advanced')
                 : t('tpl.sys.standard');
@@ -1290,11 +1369,11 @@ tailwind.config = {
                 ? `Create an advanced system prompt for complex, multi-step tasks for: ${input}`
                 : `Create a system prompt for: ${input}`;
 
-            const { text: result, usage } = await generateInto({ ...getGenerationSettings(), prompt, systemInstruction: system }, outputDiv);
-            showOutput(outputDiv, result, false);
+            const { text: result, usage } = await generateInto({ ...settings, prompt, systemInstruction: system }, outputDiv);
+            showOutput(outputDiv, result);
             renderUsage(outputDiv, usage);
             const histLabel = mode === 'advanced' ? 'Deep Thinking' : 'System Prompt';
-            saveToHistory(mode, histLabel, input, result, usage);
+            saveToHistory(mode, histLabel, input, result, usage, settings);
         });
     }
 
@@ -1305,23 +1384,25 @@ tailwind.config = {
         const btn = document.getElementById('claudeBtn');
 
         if (validationError) {
-            showOutput(outputDiv, validationError, true);
+            showError(outputDiv, validationError);
             return;
         }
 
         await runRequest(btn, outputDiv, async () => {
+            showOutput(outputDiv, '');
+            const settings = getGenerationSettings();
             const system = t('tpl.sys.claudemd');
             const prompt = `Create CLAUDE.md for: ${input}`;
-            const { text: result, usage } = await generateInto({ ...getGenerationSettings(), prompt, systemInstruction: system }, outputDiv);
+            const { text: result, usage } = await generateInto({ ...settings, prompt, systemInstruction: system }, outputDiv);
 
             const normalized = result.toLowerCase();
             if (!normalized.includes('mcp') || !normalized.includes('build') || !normalized.includes('skill')) {
                 console.warn('Generated CLAUDE.md did not mention all of "mcp", "build", and "skill" — this is expected for non-MCP or minimal projects. Showing output anyway.');
             }
 
-            showOutput(outputDiv, result, false);
+            showOutput(outputDiv, result);
             renderUsage(outputDiv, usage);
-            saveToHistory('claudeMd', 'CLAUDE.md', input, result, usage);
+            saveToHistory('claudeMd', 'CLAUDE.md', input, result, usage, settings);
             btn.innerHTML = t('claudegen.btn');
         });
     }

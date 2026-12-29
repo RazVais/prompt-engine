@@ -6,7 +6,9 @@ const path = require('path');
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(express.json());
+// Rewrite sends the whole document back, so allow bodies well above the 100 KB
+// default (a max-length Hebrew document can run to several hundred KB).
+app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/', (req, res) => res.redirect('/prompt_eng.html'));
@@ -146,6 +148,10 @@ function openAiCompatible({
         ? json.choices[0].message.content
         : undefined;
     },
+    // Why the model stopped, from a full response or a stream chunk.
+    extractStopReason(json) {
+      return (json && json.choices && json.choices[0] && json.choices[0].finish_reason) || null;
+    },
     // Non-stream response JSON -> {inputTokens, outputTokens} (or null).
     extractUsage(json) {
       return openAiUsage(json && json.usage);
@@ -225,6 +231,14 @@ const PROVIDERS = {
         ? json.candidates[0].content.parts[0].text
         : undefined;
     },
+    // A blocked prompt has no candidates, only promptFeedback.blockReason.
+    extractStopReason(json) {
+      return (
+        (json && json.candidates && json.candidates[0] && json.candidates[0].finishReason) ||
+        (json && json.promptFeedback && json.promptFeedback.blockReason) ||
+        null
+      );
+    },
     extractUsage(json) {
       return geminiUsage(json && json.usageMetadata);
     },
@@ -286,6 +300,10 @@ const PROVIDERS = {
         .filter((b) => b && b.type === 'text')
         .map((b) => b.text)
         .join('');
+    },
+    // Top level on a full response, under `delta` on a stream's message_delta.
+    extractStopReason(json) {
+      return (json && (json.stop_reason || (json.delta && json.delta.stop_reason))) || null;
     },
     extractUsage(json) {
       const u = json && json.usage;
@@ -530,6 +548,24 @@ function resolveMaxTokens(provider, raw) {
   return clamp(raw, provider.maxTokens.min, provider.maxTokens.max);
 }
 
+const TOKEN_CAP_STOP_REASONS = new Set(['MAX_TOKENS', 'max_tokens', 'length']);
+
+// Error for a response that contained no text. When the provider reported a
+// stop reason the generation finished (and was billed), so `code` is set and
+// callers must not retry it. Without one the response was malformed or cut
+// off, and a retry is worthwhile.
+function noTextError(provider, stopReason) {
+  if (!stopReason) return new Error(`${provider.label} returned an invalid response format.`);
+  const capped = TOKEN_CAP_STOP_REASONS.has(stopReason);
+  const error = new Error(
+    capped
+      ? `${provider.label} used all of the max tokens before writing any text. Raise max tokens and try again.`
+      : `${provider.label} returned no text (stop reason: ${stopReason}).`
+  );
+  error.code = capped ? 'max_tokens' : 'no_text';
+  return error;
+}
+
 // Single generic upstream call. Resolves to { text, usage } where usage is a
 // raw {inputTokens, outputTokens} object or null when the provider reported no
 // token counts. Never logs or embeds the request URL or API key (Gemini's key
@@ -560,7 +596,7 @@ async function callProvider(id, opts) {
 
   const text = provider.extractText(json);
   if (!text || typeof text !== 'string') {
-    throw new Error(`${provider.label} returned an invalid response format.`);
+    throw noTextError(provider, provider.extractStopReason(json));
   }
 
   const rawUsage =
@@ -605,6 +641,8 @@ async function streamProvider(id, opts, onDelta) {
     throw new Error(`${provider.label} returned an empty response stream.`);
   }
 
+  let gotText = false;
+  let stopReason = null;
   let usage = null;
   const mergeUsage = (partial) => {
     if (!partial) return;
@@ -635,8 +673,10 @@ async function streamProvider(id, opts, onDelta) {
 
     const delta = provider.extractStreamDelta(json);
     if (typeof delta === 'string' && delta.length > 0) {
+      gotText = true;
       onDelta(delta);
     }
+    stopReason = provider.extractStopReason(json) || stopReason;
     mergeUsage(provider.extractStreamUsage(json));
   };
 
@@ -653,6 +693,8 @@ async function streamProvider(id, opts, onDelta) {
   }
   buffer += decoder.decode();
   if (buffer) handleLine(buffer);
+
+  if (!gotText) throw noTextError(provider, stopReason);
 
   const hasUsage =
     usage && (typeof usage.inputTokens === 'number' || typeof usage.outputTokens === 'number');
@@ -725,6 +767,10 @@ app.post('/api/generate', rateLimit, async (req, res) => {
       if (usagePayload) payload.usage = usagePayload;
       return res.json(payload);
     } catch (error) {
+      if (error.code === 'max_tokens' || error.code === 'no_text') {
+        console.error(error.message);
+        return res.status(502).json({ error: error.message, code: error.code });
+      }
       attempt += 1;
       if (attempt >= 5) {
         console.error(`${provider.label} generation failed after ${attempt} attempts:`, error.message);
@@ -782,7 +828,8 @@ function prepareGenerateRequest(reqBody) {
 // responds with Server-Sent Events:
 //   data: {"delta":"<text>"}\n\n            per chunk
 //   data: {"done":true,"usage":{...}}\n\n   terminal (usage omitted if unknown)
-//   data: {"error":"<msg>","status":502}\n\n on failure
+//   data: {"error":"<msg>","status":502}\n\n on failure (plus "code" when the
+//                                           client should not retry)
 app.post('/api/generate/stream', rateLimit, async (req, res) => {
   const prepared = prepareGenerateRequest(req.body);
   if (prepared.error) {
@@ -824,6 +871,11 @@ app.post('/api/generate/stream', rateLimit, async (req, res) => {
         send({ error: error.message, status: 502 });
         return res.end();
       }
+      if (error.code === 'max_tokens' || error.code === 'no_text') {
+        console.error(error.message);
+        send({ error: error.message, code: error.code, status: 502 });
+        return res.end();
+      }
       attempt += 1;
       if (attempt >= 5) {
         console.error(
@@ -838,6 +890,16 @@ app.post('/api/generate/stream', rateLimit, async (req, res) => {
       delay *= 2;
     }
   }
+});
+
+// express.json() failures (oversized or malformed body) as JSON, not the
+// default HTML error page. Body-parser errors carry a `type`.
+app.use((err, req, res, next) => {
+  if (res.headersSent || !err.type) return next(err);
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request body is too large.', code: 'too_large' });
+  }
+  return res.status(err.status || 400).json({ error: 'Invalid request body.' });
 });
 
 if (require.main === module) {
