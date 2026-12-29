@@ -71,9 +71,14 @@ across reloads.
 
 1. In **הגדרות יצירה** (Generation settings) at the top, pick the provider, model,
    temperature, and max tokens. Only providers with a configured key are
-   selectable; the model box accepts any model ID (not just the suggestions).
-   The temperature control is hidden for Anthropic (current Claude models don't
-   take one). Your choices are remembered in the browser.
+   selectable; the model box accepts any model ID (not just the suggestions),
+   though a model that isn't in the list resets to the default on reload.
+   The temperature control is hidden for Anthropic and OpenAI (their current
+   models don't take one). **Use a cheaper model for Rewrite** (on by default)
+   runs Refine on the provider's cheap model. **Use a stronger model for Deep
+   Thinking** (Gemini only, on by default) runs that button on
+   `gemini-3.8-flash`, falling back to your main model if it is unavailable. Your choices are remembered in the
+   browser.
 2. Type a description of your task in the main box (e.g. "build a weekly triathlon
    training plan from heart-rate data in Excel files").
 3. Click one of the generator buttons — SKILL.md, standard agent prompt, or
@@ -118,6 +123,6 @@ review. Nothing lands until you merge.
 
 ## Notes
 
-- The server retries failed upstream provider calls up to 5 times with exponential backoff.
+- The server retries failed upstream provider calls up to 5 times with exponential backoff, within `UPSTREAM_TIMEOUT_MS` (default 2 minutes). Quota and other 4xx errors are not retried.
 - Only `public/` is served. Put browser-facing files there; keep secrets and
   scratch files in the repo root, which is not exposed.
