@@ -135,6 +135,11 @@ tailwind.config = {
             <span data-i18n="settings.cheapRefine">השתמש במודל זול יותר לשכתוב (↻)</span>
             <span id="cheapRefineModel" class="font-mono text-brand-primary"></span>
         </label>
+        <label id="deepModelControl" class="flex items-center gap-2 mt-4 text-xs text-slate-400 cursor-pointer select-none">
+            <input type="checkbox" id="deepModelToggle" checked class="accent-brand-primary w-3.5 h-3.5">
+            <span data-i18n="settings.deepModel">השתמש במודל חזק יותר לחשיבה מעמיקה (🚀)</span>
+            <span id="deepModelName" class="font-mono text-brand-primary"></span>
+        </label>
         <p id="settingsNote" class="hidden text-xs text-amber-400 mt-3"></p>
     </section>
 
@@ -205,6 +210,7 @@ tailwind.config = {
                     </div>
                 </div>
                 <pre class="whitespace-pre-wrap text-slate-300"></pre>
+                <div class="panel-note hidden mt-3 text-xs text-amber-400" role="status"></div>
                 <div class="panel-error hidden mt-3 text-xs text-red-400 whitespace-pre-wrap" role="alert"></div>
                 <div class="usage-line hidden mt-3 text-[11px] text-slate-500 font-mono"></div>
                 <div class="refine-bar hidden mt-4 pt-3 border-t border-slate-700 flex gap-2 items-center">
@@ -306,6 +312,8 @@ tailwind.config = {
             'settings.maxTokens': 'אורך מקסימלי (טוקנים)',
             'settings.noApiKey': ' — אין מפתח API',
             'settings.cheapRefine': 'השתמש במודל זול יותר לשכתוב (↻)',
+            'settings.deepModel': 'השתמש במודל חזק יותר לחשיבה מעמיקה (🚀)',
+            'note.deepFallback': '{deep} לא זמין כרגע, ולכן נעשה שימוש ב-{main}.',
             'settings.note.fetchFail': 'לא ניתן לטעון הגדרות ספק — היצירה תשתמש בברירות המחדל של השרת.',
             'settings.note.noProviders': 'לא נמצאו ספקים זמינים — היצירה תשתמש בברירות המחדל של השרת.',
             'arch.title': 'הארכיטקטורה החדשה: MCP ו-Skills',
@@ -386,6 +394,8 @@ tailwind.config = {
             'settings.maxTokens': 'Max length (tokens)',
             'settings.noApiKey': ' — no API key',
             'settings.cheapRefine': 'Use a cheaper model for Rewrite (↻)',
+            'settings.deepModel': 'Use a stronger model for Deep Thinking (🚀)',
+            'note.deepFallback': '{deep} is unavailable right now, so {main} was used instead.',
             'settings.note.fetchFail': 'Could not load provider settings — generation will use the server defaults.',
             'settings.note.noProviders': 'No providers available — generation will use the server defaults.',
             'arch.title': 'The new architecture: MCP and Skills',
@@ -593,6 +603,7 @@ tailwind.config = {
             if (Number.isFinite(t)) data.temperature = t;
         }
         data.cheapRefine = document.getElementById('cheapRefineToggle').checked;
+        data.deepThinkingModel = document.getElementById('deepModelToggle').checked;
         try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(data)); } catch (e) {}
     }
 
@@ -604,6 +615,16 @@ tailwind.config = {
         const id = document.getElementById('providerSelect').value;
         const p = (providersData.providers || []).find(x => x.id === id);
         return (p && p.cheapModel) || null;
+    }
+
+    // The provider's stronger model for Deep Thinking, or null when the setting
+    // is off, settings are unavailable, or the provider advertises none.
+    function getDeepModel() {
+        if (!settingsAvailable || !providersData) return null;
+        if (!document.getElementById('deepModelToggle').checked) return null;
+        const id = document.getElementById('providerSelect').value;
+        const p = (providersData.providers || []).find(x => x.id === id);
+        return (p && p.deepModel) || null;
     }
 
     function getGenerationSettings() {
@@ -646,6 +667,8 @@ tailwind.config = {
         document.getElementById('modelInput').value =
             (savedModelListed ? savedModel : p.defaultModel) || '';
         document.getElementById('cheapRefineModel').textContent = p.cheapModel ? '(' + p.cheapModel + ')' : '';
+        document.getElementById('deepModelName').textContent = p.deepModel ? '(' + p.deepModel + ')' : '';
+        document.getElementById('deepModelControl').classList.toggle('hidden', !p.deepModel);
 
         const tempControl = document.getElementById('tempControl');
         if (p.temperature == null) {
@@ -728,6 +751,7 @@ tailwind.config = {
         settingsAvailable = true;
         // Default on: only an explicit saved `false` turns it off.
         document.getElementById('cheapRefineToggle').checked = !(saved && saved.cheapRefine === false);
+        document.getElementById('deepModelToggle').checked = !(saved && saved.deepThinkingModel === false);
         applyProvider(chosen);
         saveSettings();
 
@@ -738,6 +762,7 @@ tailwind.config = {
         document.getElementById('modelInput').addEventListener('input', saveSettings);
         document.getElementById('maxTokensInput').addEventListener('input', saveSettings);
         document.getElementById('cheapRefineToggle').addEventListener('change', saveSettings);
+        document.getElementById('deepModelToggle').addEventListener('change', saveSettings);
         document.getElementById('tempRange').addEventListener('input', () => {
             document.getElementById('tempReadout').textContent = document.getElementById('tempRange').value;
             saveSettings();
@@ -755,7 +780,7 @@ tailwind.config = {
                 applyProvider(p);
             }
         }
-        // A Rewrite entry may have run on the cheap model; restore the main one.
+        // Rewrite and Deep Thinking may run on another model; restore the main one.
         const model = s.mainModel || s.model;
         if (model) document.getElementById('modelInput').value = model;
         saveSettings();
@@ -783,7 +808,7 @@ tailwind.config = {
     }
 
     // `settings` is what the request was actually sent with: { provider, model },
-    // plus mainModel when a Rewrite ran on the cheap model instead.
+    // plus mainModel when a Rewrite or Deep Thinking ran on another model.
     function saveToHistory(type, label, input, output, usage, settings, extra) {
         const history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
         const gs = settings || {};
@@ -904,6 +929,7 @@ tailwind.config = {
             document.getElementById('claudeInput').value = item.input;
             const outputDiv = document.getElementById('claudeOutput');
             showOutput(outputDiv, item.output);
+            showNote(outputDiv, '');
             renderUsage(outputDiv, item.usage || null);
             outputDiv.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else {
@@ -916,6 +942,7 @@ tailwind.config = {
                 document.getElementById('outputTypeLabel').textContent = item.label;
             }
             showOutput(outputDiv, item.output);
+            showNote(outputDiv, '');
             renderUsage(outputDiv, item.usage || null);
 
             const openaiDiv = document.getElementById('promptOutputOpenai');
@@ -1028,8 +1055,9 @@ tailwind.config = {
         document.getElementById('skillOpenaiToggle').disabled = isDisabled;
     }
 
+    // Strip control characters, keeping tabs and line breaks.
     function sanitizePrompt(text) {
-        return text.replace(/[\\u0000-\\u001F\\u007F-\\u009F]/g, "").trim();
+        return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "").trim();
     }
 
     // Models sometimes wrap a whole file in a ``` fence despite being told not
@@ -1113,6 +1141,14 @@ tailwind.config = {
         const el = outputDiv.querySelector('.panel-error');
         el.textContent = '';
         el.classList.add('hidden');
+    }
+
+    // Set the panel's notice line; an empty message hides it.
+    function showNote(outputDiv, message) {
+        const el = outputDiv.querySelector('.panel-note');
+        if (!el) return;
+        el.textContent = message;
+        el.classList.toggle('hidden', !message);
     }
 
     // Error from a failed server reply. A `code` means retrying won't help.
@@ -1274,11 +1310,35 @@ tailwind.config = {
         }
     }
 
+    // How long to wait for the Deep Thinking model before using the main one.
+    const DEEP_WAIT_MS = 45000;
+
+    // Deep Thinking: try the provider's deepModel, then fall back once to the
+    // main model if it is overloaded, over quota or silent. Nothing has been
+    // written in those cases. Returns { text, usage, usedSettings }.
+    async function generateDeep(settings, request, outputDiv) {
+        const deepModel = getDeepModel();
+        if (deepModel && deepModel !== settings.model) {
+            const usedSettings = { ...settings, model: deepModel, mainModel: settings.model };
+            try {
+                const out = await generateInto({ ...settings, ...request, model: deepModel, waitMs: DEEP_WAIT_MS }, outputDiv);
+                return { ...out, usedSettings };
+            } catch (err) {
+                if (!['overloaded', 'quota', 'timeout'].includes(err.code)) throw err;
+                console.warn('Deep Thinking model unavailable, using the main model:', err);
+                showNote(outputDiv, t('note.deepFallback', { deep: deepModel, main: settings.model }));
+            }
+        }
+        const out = await generateInto({ ...settings, ...request }, outputDiv);
+        return { ...out, usedSettings: settings };
+    }
+
     async function runRequest(btn, outputDiv, callback) {
         const originalText = btn.innerHTML;
         setAllControlsDisabled(true);
         btn.innerHTML = '<div class="loader"></div>';
         clearError(outputDiv);
+        showNote(outputDiv, '');
 
         try {
             await callback();
@@ -1375,11 +1435,14 @@ tailwind.config = {
                 ? `Create an advanced system prompt for complex, multi-step tasks for: ${input}`
                 : `Create a system prompt for: ${input}`;
 
-            const { text: result, usage } = await generateInto({ ...settings, prompt, systemInstruction: system }, outputDiv);
+            const request = { prompt, systemInstruction: system };
+            const { text: result, usage, usedSettings = settings } = mode === 'advanced'
+                ? await generateDeep(settings, request, outputDiv)
+                : await generateInto({ ...settings, ...request }, outputDiv);
             showOutput(outputDiv, result);
             renderUsage(outputDiv, usage);
             const histLabel = mode === 'advanced' ? 'Deep Thinking' : 'System Prompt';
-            saveToHistory(mode, histLabel, input, result, usage, settings);
+            saveToHistory(mode, histLabel, input, result, usage, usedSettings);
         });
     }
 

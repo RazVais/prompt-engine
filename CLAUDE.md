@@ -36,6 +36,7 @@ Frontend + thin proxy, one round trip per generation:
      exposed, never the repo root. `GET /` redirects to `/prompt_eng.html`.
    - `GET /api/providers` → `{ defaultProvider, providers[] }` listing all four
      providers, their model lists / defaults, `cheapModel` (used for Refine),
+     `deepModel` (Deep Thinking only; Gemini, else `null`),
      temperature and maxTokens ranges, and an `available` flag (true when that
      provider's key is set).
    - `POST /api/generate`
@@ -116,6 +117,10 @@ Frontend + thin proxy, one round trip per generation:
      provider reports `temperature: null` (Anthropic, OpenAI). Fetch failure → panel
      disables, requests use server defaults. `#cheapRefineToggle` (default on,
      saved as `cheapRefine`) makes Refine use the provider's `cheapModel`.
+     `#deepModelToggle` (default on, saved as `deepThinkingModel`) makes Deep
+     Thinking use `deepModel`: `generateDeep` waits up to `DEEP_WAIT_MS` (sent as
+     `waitMs`, which can only shorten the server's wait), then falls back to the
+     main model on `overloaded` / `quota` / `timeout` and says so in `.panel-note`.
    - **Streaming**: `generateInto(payload, outputDiv)` shows the panel, calls
      `showOutput` on each delta, returns `{ text, usage }`.
    - **Panel errors**: the `<pre>` holds only documents. Errors go through
@@ -145,8 +150,8 @@ Frontend + thin proxy, one round trip per generation:
      `CLAUDE.md`.
    - History (last 50) in `localStorage.promptEngineHistory` — nothing
      server-side. Entries record `settings: { provider, model }` and `usage`
-     when present — the settings the request was sent with; a cheap-model Rewrite
-     also stores `mainModel`, which is what Restore puts back. Imported entries
+     when present — the settings the request was sent with; a Rewrite or
+     Deep Thinking run on another model also stores `mainModel`, which is what Restore puts back. Imported entries
      are untrusted: `renderHistory` sets their values via `textContent` only.
      Older entries without them still render. Export/import as JSON
      (`exportHistory` / `importHistory`, merge-by-`id`).

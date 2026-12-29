@@ -75,7 +75,9 @@ across reloads.
    though a model that isn't in the list resets to the default on reload.
    The temperature control is hidden for Anthropic and OpenAI (their current
    models don't take one). **Use a cheaper model for Rewrite** (on by default)
-   runs Refine on the provider's cheap model. Your choices are remembered in the
+   runs Refine on the provider's cheap model. **Use a stronger model for Deep
+   Thinking** (Gemini only, on by default) runs that button on
+   `gemini-3.8-flash`, falling back to your main model if it is unavailable. Your choices are remembered in the
    browser.
 2. Type a description of your task in the main box (e.g. "build a weekly triathlon
    training plan from heart-rate data in Excel files").

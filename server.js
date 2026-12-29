@@ -187,7 +187,6 @@ const PROVIDERS = {
     envKey: PROVIDER_ENV.gemini,
     models: [
       'gemini-3.5-flash-lite',
-      'gemini-3.8-flash',
       'gemini-4-hydrogen',
       'gemini-4-carbon',
       'gemini-2.5-flash-lite'
@@ -197,6 +196,9 @@ const PROVIDERS = {
     },
     // Used for Refine ("Rewrite") when the cheaper-rewrite setting is on.
     cheapModel: 'gemini-2.5-flash-lite',
+    // Used only for Deep Thinking prompts. Kept out of `models` because it is
+    // often overloaded; the client falls back to the main model.
+    deepModel: 'gemini-3.8-flash',
     temperature: { min: 0, max: 2, default: 0, step: 0.1 },
     // The cap covers thinking tokens too, so the default leaves headroom.
     maxTokens: { min: 256, max: 65536, default: 16384 },
@@ -608,10 +610,10 @@ async function fetchUpstream(provider, url, headers, body, timeoutMs = UPSTREAM_
 }
 
 // Run `call(timeoutMs)` with up to 5 attempts and exponential backoff, all
-// within one UPSTREAM_TIMEOUT_MS budget. Throws the last error, always with a
+// within one time budget (`budgetMs`). Throws the last error, always with a
 // `code`. `canRetry()` returning false (text already streamed) stops retries.
-async function withRetries(provider, call, canRetry = () => true) {
-  const deadline = Date.now() + UPSTREAM_TIMEOUT_MS;
+async function withRetries(provider, call, canRetry = () => true, budgetMs = UPSTREAM_TIMEOUT_MS) {
+  const deadline = Date.now() + budgetMs;
   let delay = 1000;
   let previous = null;
   for (let attempt = 1; ; attempt += 1) {
@@ -777,6 +779,7 @@ app.get('/api/providers', (req, res) => {
         models: p.models,
         defaultModel: p.defaultModel,
         cheapModel: p.cheapModel || null,
+        deepModel: p.deepModel || null,
         temperature: p.temperature,
         maxTokens: p.maxTokens
       };
@@ -862,9 +865,15 @@ function prepareGenerateRequest(reqBody) {
   const temperature = resolveTemperature(provider, body.temperature);
   const maxTokens = resolveMaxTokens(provider, body.maxTokens);
 
+  // A client with a fallback model can ask for a shorter wait, never a longer one.
+  const waitMs = Number.isInteger(body.waitMs)
+    ? clamp(body.waitMs, Math.min(1000, UPSTREAM_TIMEOUT_MS), UPSTREAM_TIMEOUT_MS)
+    : UPSTREAM_TIMEOUT_MS;
+
   return {
     providerId,
     provider,
+    waitMs,
     opts: { model, system: systemInstruction, prompt, temperature, maxTokens }
   };
 }
@@ -879,7 +888,7 @@ app.post('/api/generate/stream', rateLimit, async (req, res) => {
   if (prepared.error) {
     return res.status(prepared.status).json({ error: prepared.error });
   }
-  const { providerId, provider, opts } = prepared;
+  const { providerId, provider, opts, waitMs } = prepared;
 
   res.set({
     'Content-Type': 'text/event-stream',
@@ -903,7 +912,8 @@ app.post('/api/generate/stream', rateLimit, async (req, res) => {
     const { usage } = await withRetries(
       provider,
       (timeoutMs) => streamProvider(providerId, opts, onDelta, timeoutMs),
-      () => !delivered
+      () => !delivered,
+      waitMs
     );
     const terminal = { done: true };
     const usagePayload = buildUsagePayload(opts.model, usage);
