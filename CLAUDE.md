@@ -87,7 +87,7 @@ Frontend + thin proxy, one round trip per generation:
    if no text had arrived yet, so a mid-stream failure isn't billed twice), then
    runs a cheap post-validation. The SKILL.md check (`hasSkillFrontmatter`: a
    leading `---` YAML block containing `name:` and `description:`, after
-   `stripOuterCodeFence` removes any wrapping ``` fence the model added) is a hard
+   `splitDocument` removes any wrapping ``` fence the model added) is a hard
    requirement and throws on failure; the CLAUDE.md check (`build` /
    `skill`) is advisory (`console.warn`, output still shown).
    - **SKILL.md / OpenAI companion**: `generateSkill()` targets the open Agent
@@ -147,6 +147,9 @@ Frontend + thin proxy, one round trip per generation:
      The app itself still makes one call per artifact.
    - **Rewrite context**: `panelRequest` holds the original request per panel;
      `refinePanel` sends it as background and saves it as `request` in history.
+   - **Clean files**: every generator and Rewrite passes its result through
+     `splitDocument`, which removes a wrapping ``` fence. Anything the model wrote
+     after it goes to `.panel-note` (`addModelNotes`), not into the file.
    - **No reasoning transcripts**: `tpl.sys.standard` / `tpl.sys.advanced` tell
      the model NOT to make generated prompts ask for written-out chain of
      thought or `<thinking>` tags (the "CoT" prompt uses an `<approach>` section

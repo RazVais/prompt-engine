@@ -210,7 +210,7 @@ tailwind.config = {
                     </div>
                 </div>
                 <pre class="whitespace-pre-wrap text-slate-300"></pre>
-                <div class="panel-note hidden mt-3 text-xs text-amber-400" role="status"></div>
+                <div class="panel-note hidden mt-3 text-xs text-amber-400 whitespace-pre-wrap" role="status"></div>
                 <div class="panel-error hidden mt-3 text-xs text-red-400 whitespace-pre-wrap" role="alert"></div>
                 <div class="usage-line hidden mt-3 text-[11px] text-slate-500 font-mono"></div>
                 <div class="refine-bar hidden mt-4 pt-3 border-t border-slate-700 flex gap-2 items-center">
@@ -250,6 +250,7 @@ tailwind.config = {
                 <button onclick="downloadPanel('claudeOutput')" data-i18n="output.download" class="bg-slate-800 text-white text-[10px] px-2 py-1 rounded">הורד</button>
             </div>
             <pre class="whitespace-pre-wrap text-green-400"></pre>
+            <div class="panel-note hidden mt-3 text-xs text-amber-400 whitespace-pre-wrap" role="status"></div>
             <div class="panel-error hidden mt-3 text-xs text-red-400 whitespace-pre-wrap" role="alert"></div>
             <div class="usage-line hidden mt-2 text-[10px] text-slate-500 font-mono"></div>
             <div class="refine-bar hidden mt-3 pt-2 border-t border-slate-700 flex gap-2 items-center">
@@ -313,6 +314,7 @@ tailwind.config = {
             'settings.noApiKey': ' — אין מפתח API',
             'settings.cheapRefine': 'השתמש במודל זול יותר לשכתוב (↻)',
             'settings.deepModel': 'השתמש במודל חזק יותר לחשיבה מעמיקה (🚀)',
+            'note.fromModel': 'הערות המודל (לא נכללות בקובץ):',
             'note.deepFallback': '{deep} לא זמין כרגע, ולכן נעשה שימוש ב-{main}.',
             'settings.note.fetchFail': 'לא ניתן לטעון הגדרות ספק — היצירה תשתמש בברירות המחדל של השרת.',
             'settings.note.noProviders': 'לא נמצאו ספקים זמינים — היצירה תשתמש בברירות המחדל של השרת.',
@@ -395,6 +397,7 @@ tailwind.config = {
             'settings.noApiKey': ' — no API key',
             'settings.cheapRefine': 'Use a cheaper model for Rewrite (↻)',
             'settings.deepModel': 'Use a stronger model for Deep Thinking (🚀)',
+            'note.fromModel': 'Notes from the model (not part of the file):',
             'note.deepFallback': '{deep} is unavailable right now, so {main} was used instead.',
             'settings.note.fetchFail': 'Could not load provider settings — generation will use the server defaults.',
             'settings.note.noProviders': 'No providers available — generation will use the server defaults.',
@@ -1066,12 +1069,45 @@ tailwind.config = {
         return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "").trim();
     }
 
-    // Models sometimes wrap a whole file in a ``` fence despite being told not
-    // to. Strip one outer fence so the saved file is the raw content.
-    function stripOuterCodeFence(text) {
-        const trimmed = String(text).trim();
-        const m = trimmed.match(/^```[\w-]*\r?\n([\s\S]*?)\r?\n```$/);
-        return m ? m[1].trim() : trimmed;
+    // Models sometimes wrap a whole file in a ``` fence, or add notes after it,
+    // despite being told not to. Returns { text, notes }: the raw file content,
+    // and whatever followed the closing fence ('' if nothing). Text that doesn't
+    // start with a fence is returned as is.
+    function splitDocument(raw) {
+        const trimmed = String(raw).trim();
+        const lines = trimmed.split(/\r?\n/);
+        if (!/^```[\w-]*[ \t]*$/.test(lines[0])) return { text: trimmed, notes: '' };
+
+        // A fence with a language opens a nested block; a bare one closes the
+        // innermost open block.
+        const isBare = line => /^```[ \t]*$/.test(line);
+        const isOpener = line => /^```[\w-]+[ \t]*$/.test(line);
+        const findClose = from => {
+            let depth = 1;
+            for (let n = from; n < lines.length; n++) {
+                if (isOpener(lines[n])) depth++;
+                else if (isBare(lines[n]) && --depth === 0) return n;
+            }
+            return -1;
+        };
+
+        let end = findClose(1);
+        if (end === -1) return { text: trimmed, notes: '' };
+        // A bare fence that opens a block after `end` means `end` was really a
+        // nested block without a language. The last bare fence is the outer one.
+        for (let n = end + 1; n < lines.length; n++) {
+            if (isOpener(lines[n])) {
+                n = findClose(n + 1);
+                if (n === -1) break;
+            } else if (isBare(lines[n])) {
+                end = lines.findLastIndex(isBare);
+                break;
+            }
+        }
+        return {
+            text: lines.slice(1, end).join('\n').trim(),
+            notes: lines.slice(end + 1).join('\n').trim()
+        };
     }
 
     // A SKILL.md must open with a --- YAML frontmatter block holding name + description.
@@ -1084,7 +1120,7 @@ tailwind.config = {
     // Framed as notes to the author: otherwise models copy the rules themselves
     // into the artifact. Today's date is left out on purpose: models copied it into
     // the output even when told not to, and artifacts are reused on other days.
-    const FIDELITY_RULES = "\n\nAuthoring notes. These are for you while writing; never quote, paraphrase, or mention them in the output:\n- Treat the user's text as the source of truth. Keep every number, date, name, quantity, condition and exclusion exactly. Keep minimums and maximums as limits, not fixed values.\n- If something important is missing, choose a sensible default and label it as an assumption.\n- Do not invent tools, MCP servers, files, commands, or data sources. If one is needed that the user did not name, describe the capability and add 'if available'.\n- If the task depends on the current date, have the output tell the agent to use the actual date when it runs. Never state a date the user did not give.";
+    const FIDELITY_RULES = "\n\nAuthoring notes. These are for you while writing; never quote, paraphrase, or mention them in the output:\n- Treat the user's text as the source of truth. Keep every number, date, name, quantity, condition and exclusion exactly. Keep minimums and maximums as limits, not fixed values.\n- If something important is missing, choose a sensible default and label it as an assumption.\n- Do not invent tools, MCP servers, files, commands, or data sources. If one is needed that the user did not name, describe the capability and add 'if available'.\n- Output only the document itself: no code fence around it, and no introduction or notes before or after it.\n- If the task depends on the current date, have the output tell the agent to use the actual date when it runs. Never state a date the user did not give.";
 
     function buildSystem(templateKey) {
         return t(templateKey) + FIDELITY_RULES;
@@ -1170,6 +1206,14 @@ tailwind.config = {
         el.classList.toggle('hidden', !message);
     }
 
+    // Show what the model wrote after the document, below any existing notice, so
+    // it is still readable without ending up in the file.
+    function addModelNotes(outputDiv, notes) {
+        if (!notes) return;
+        const existing = outputDiv.querySelector('.panel-note').textContent;
+        showNote(outputDiv, (existing ? existing + '\n\n' : '') + t('note.fromModel') + '\n' + notes);
+    }
+
     // Error from a failed server reply. A `code` means retrying won't help.
     function serverError(body, fallbackMessage) {
         const code = body && body.code;
@@ -1212,13 +1256,11 @@ tailwind.config = {
 
             const usageEl = outputDiv.querySelector('.usage-line');
             const previousUsage = usageEl.textContent;
-            let result, usage;
+            let result, usage, notes;
             try {
                 ({ text: result, usage } = await generateInto({ ...requestSettings, prompt, systemInstruction }, outputDiv));
-                if (kind === 'skill') {
-                    result = stripOuterCodeFence(result);
-                    if (!hasSkillFrontmatter(result)) throw new Error(t('error.skillRewrite'));
-                }
+                ({ text: result, notes } = splitDocument(result));
+                if (kind === 'skill' && !hasSkillFrontmatter(result)) throw new Error(t('error.skillRewrite'));
             } catch (err) {
                 // Put the original document back; runRequest shows the error below it.
                 showOutput(outputDiv, currentDoc);
@@ -1227,6 +1269,7 @@ tailwind.config = {
                 throw err;
             }
             showOutput(outputDiv, result);
+            addModelNotes(outputDiv, notes);
             renderUsage(outputDiv, usage);
             saveToHistory(kind, baseLabel + t('refine.rewrittenSuffix'), '↻ ' + instruction, result, usage, usedSettings, request ? { request } : null);
             inputEl.value = '';
@@ -1397,7 +1440,7 @@ tailwind.config = {
 
             const prompt = `Create an Agent Skill (SKILL.md) for the following task:\n${input}`;
             const { text: raw, usage } = await generateInto({ ...settings, prompt, systemInstruction: system }, outputDiv);
-            const result = stripOuterCodeFence(raw);
+            const { text: result, notes } = splitDocument(raw);
 
             if (!hasSkillFrontmatter(result)) {
                 showOutput(outputDiv, ''); // don't leave a rejected file to copy or download
@@ -1405,6 +1448,7 @@ tailwind.config = {
             }
 
             showOutput(outputDiv, result);
+            addModelNotes(outputDiv, notes);
             renderUsage(outputDiv, usage);
 
             let companion = null;
@@ -1414,7 +1458,7 @@ tailwind.config = {
                     const companionSystem = t('tpl.sys.skillOpenai');
                     const companionPrompt = `Here is the SKILL.md file:\n\n${result}\n\nGenerate the matching agents/openai.yaml companion file for it.`;
                     const { text: companionRaw } = await generateInto({ ...settings, prompt: companionPrompt, systemInstruction: companionSystem }, openaiDiv);
-                    const companionResult = stripOuterCodeFence(companionRaw);
+                    const companionResult = splitDocument(companionRaw).text;
                     if (!companionResult.toLowerCase().includes('interface:')) {
                         console.warn('Generated agents/openai.yaml did not include an "interface:" section — this is expected for narrowly-scoped skills. Showing output anyway.');
                     }
@@ -1457,10 +1501,12 @@ tailwind.config = {
                 : `Create a system prompt for:\n${input}`;
 
             const request = { prompt, systemInstruction: system };
-            const { text: result, usage, usedSettings = settings } = mode === 'advanced'
+            const { text: raw, usage, usedSettings = settings } = mode === 'advanced'
                 ? await generateDeep(settings, request, outputDiv)
                 : await generateInto({ ...settings, ...request }, outputDiv);
+            const { text: result, notes } = splitDocument(raw);
             showOutput(outputDiv, result);
+            addModelNotes(outputDiv, notes);
             renderUsage(outputDiv, usage);
             const histLabel = mode === 'advanced' ? 'Deep Thinking' : 'System Prompt';
             saveToHistory(mode, histLabel, input, result, usage, usedSettings);
@@ -1484,7 +1530,8 @@ tailwind.config = {
             panelRequest.claudeOutput = input;
             const system = buildSystem('tpl.sys.claudemd');
             const prompt = `Create CLAUDE.md for:\n${input}`;
-            const { text: result, usage } = await generateInto({ ...settings, prompt, systemInstruction: system }, outputDiv);
+            const { text: raw, usage } = await generateInto({ ...settings, prompt, systemInstruction: system }, outputDiv);
+            const { text: result, notes } = splitDocument(raw);
 
             const normalized = result.toLowerCase();
             if (!normalized.includes('build') || !normalized.includes('skill')) {
@@ -1492,6 +1539,7 @@ tailwind.config = {
             }
 
             showOutput(outputDiv, result);
+            addModelNotes(outputDiv, notes);
             renderUsage(outputDiv, usage);
             saveToHistory('claudeMd', 'CLAUDE.md', input, result, usage, settings);
             btn.innerHTML = t('claudegen.btn');
