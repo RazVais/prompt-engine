@@ -399,8 +399,8 @@ const PROVIDERS = {
 // include thinking/reasoning tokens, which every provider bills as output.
 const PRICING = {
   'gemini-3.5-flash-lite': { input: 0.30, output: 2.50 },
-  // Introductory rate; Google doubles it to $1.50 / $7.50 on 2027-01-01.
-  'gemini-3.8-flash': { input: 0.75, output: 3.75 },
+  // Rate since 2027-01-01, when Google's introductory price ended.
+  'gemini-3.8-flash': { input: 1.50, output: 7.50 },
   'gemini-3.1-flash-lite': { input: 0.25, output: 1.50 },
   'gemini-2.5-flash-lite': { input: 0.10, output: 0.40 },
   'gemini-4-hydrogen': { input: 1.50, output: 7.50 },
