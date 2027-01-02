@@ -268,7 +268,7 @@ const PROVIDERS = {
   anthropic: {
     label: 'Anthropic Claude',
     envKey: PROVIDER_ENV.anthropic,
-    models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2'],
+    models: ['claude-sonnet-5-5', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2'],
     defaultModel: 'claude-sonnet-5-5',
     cheapModel: 'claude-haiku-5-5',
     // Current Claude models reject a `temperature` param, so this provider
@@ -399,8 +399,8 @@ const PROVIDERS = {
 // include thinking/reasoning tokens, which every provider bills as output.
 const PRICING = {
   'gemini-3.5-flash-lite': { input: 0.30, output: 2.50 },
-  // Introductory rate; Google doubles it to $1.50 / $7.50 on 2027-01-01.
-  'gemini-3.8-flash': { input: 0.75, output: 3.75 },
+  // Rate since 2027-01-01, when Google's introductory price ended.
+  'gemini-3.8-flash': { input: 1.50, output: 7.50 },
   'gemini-3.1-flash-lite': { input: 0.25, output: 1.50 },
   'gemini-2.5-flash-lite': { input: 0.10, output: 0.40 },
   'gemini-4-hydrogen': { input: 1.50, output: 7.50 },
@@ -411,6 +411,7 @@ const PRICING = {
   'claude-fable-5-2': { input: 8, output: 40 },
   'claude-opus-5-6': { input: 4, output: 20 },
   'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-sonnet-5-6': { input: 2, output: 10 },
   'claude-sonnet-5-5': { input: 2, output: 10 },
   // Prompts up to 100k tokens; longer prompts bill at $0.50 / $2.50.
   'claude-haiku-5-5': { input: 0.10, output: 0.50 },
