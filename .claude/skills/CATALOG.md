@@ -7,6 +7,9 @@ opened in this repo. To use them in every session on your machine, run
 
 | Skill | Last updated | Summary | Provider(s) | Source |
 |-------|--------------|---------|-------------|--------|
+| [claude-resumable-messages](claude-resumable-messages/SKILL.md) | 2027-01-02 | Continue a long response that stopped at max_tokens, the server timeout or pause_turn, using a token (beta) | Anthropic | [docs](https://platform.claude.com/docs/en/build-with-claude/resumption) |
+| [claude-model-upgrade-checklist](claude-model-upgrade-checklist/SKILL.md) | 2027-01-02 | Steps for changing Claude models, with what breaks on Opus 5.6 and Sonnet 5.6 | Anthropic | [docs](https://platform.claude.com/docs/en/release-notes/overview) |
+| [claude-async-tools](claude-async-tools/SKILL.md) | 2027-01-02 | Keep the agent working while a slow tool runs, and send the result later | Anthropic | [docs](https://platform.claude.com/docs/en/release-notes/overview) |
 | [claude-strict-tool-use](claude-strict-tool-use/SKILL.md) | 2026-12-29 | Get schema-valid tool calls with `strict: true`, and replace forced `tool_choice` on the models that reject it | Anthropic | [docs](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools) |
 | [claude-thinking-config-5x](claude-thinking-config-5x/SKILL.md) | 2026-12-29 | Per-model table and steps for configuring or turning off thinking on Claude 5.x models | Anthropic | [docs](https://platform.claude.com/docs/en/build-with-claude/thinking) |
 | [claude-on-demand-compaction](claude-on-demand-compaction/SKILL.md) | 2026-12-29 | Summarize a Claude conversation when you choose, with the option to keep recent turns | Anthropic | [docs](https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand) |
