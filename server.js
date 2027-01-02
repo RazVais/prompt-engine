@@ -268,7 +268,7 @@ const PROVIDERS = {
   anthropic: {
     label: 'Anthropic Claude',
     envKey: PROVIDER_ENV.anthropic,
-    models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2'],
+    models: ['claude-sonnet-5-5', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-fable-5-2'],
     defaultModel: 'claude-sonnet-5-5',
     cheapModel: 'claude-haiku-5-5',
     // Current Claude models reject a `temperature` param, so this provider
@@ -411,6 +411,7 @@ const PRICING = {
   'claude-fable-5-2': { input: 8, output: 40 },
   'claude-opus-5-6': { input: 4, output: 20 },
   'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-sonnet-5-6': { input: 2, output: 10 },
   'claude-sonnet-5-5': { input: 2, output: 10 },
   // Prompts up to 100k tokens; longer prompts bill at $0.50 / $2.50.
   'claude-haiku-5-5': { input: 0.10, output: 0.50 },
